@@ -63,6 +63,10 @@ function progressHtml(s){
 
 function publishAdminAssistantContext(){
   if(me?.role!=="admin")return;
+  // Keep the launcher available on touch devices without preparing all student data at startup.
+  window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__=(metadataOnly=false)=>{
+    if(!token||me?.role!=="admin")return null;
+    if(metadataOnly)return {role:"admin"};
   const theoryByStudent=new Map(theoryProgress.map(item=>[String(item.student_id),item]));
   const warningsByStudent=new Map();
   for(const warning of earlyWarnings){
@@ -84,9 +88,10 @@ function publishAdminAssistantContext(){
       warnings:warningsByStudent.get(String(student.id))||[],upcoming
     };
   });
-  window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__=()=>({role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))});
+  return {role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))};
+  };
   window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__=(action,studentId="")=>{
-    if(me?.role!=="admin")return false;
+    if(!token||me?.role!=="admin")return false;
     if(action==="warnings"){$("warningViewAll")?.click();return true}
     if(action==="schedule"){location.href="/lich-dao-tao.html";return true}
     const student=students.find(item=>String(item.id)===String(studentId));if(!student)return false;
@@ -130,7 +135,7 @@ async function boot(){
     if(me.force_change_password)openForcedPassword();
   }catch(err){clearAuth();showLogin();if(err?.message)$("loginError").textContent=err.message}
 }
-function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind=""}
+function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
 function saveAuth(remember){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}const store=remember?localStorage:sessionStorage;store.setItem("hv_token",token);store.setItem("hv_auth_kind",authKind)}
 function releaseAuthFirstPaint(){document.documentElement.classList.remove("auth-restoring")}
 function showLogin(){
@@ -494,7 +499,7 @@ function renderStudents({searchOnly=false}={}){
   $("studentListTitle").textContent=labels[statFilter][0];$("studentListNote").textContent=labels[statFilter][1];
   document.querySelectorAll("[data-stat-filter]").forEach(card=>{const active=card.dataset.statFilter===statFilter;card.classList.toggle("active",active);card.setAttribute("aria-pressed",String(active))});
   if(!searchOnly)safeRender("renderAccountNotifications",renderAccountNotifications);
-  if(!searchOnly&&!matchMedia("(pointer: coarse)").matches){
+  if(!searchOnly){
     setTimeout(()=>safeRender("publishAdminAssistantContext",publishAdminAssistantContext),0);
   }
 }
