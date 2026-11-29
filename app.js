@@ -61,12 +61,14 @@ function progressHtml(s){
   return `<div class="progress-list"><span class="progress-chip ${progressTone(s.online_status)}"><b>Online</b><span>${esc(s.online_status||"Chưa hoàn thành")}${onlineDates?`<small>${esc(onlineDates)}</small>`:""}</span></span><span class="progress-chip ${progressTone(s.cabin_status)}"><b>Cabin</b>${esc(s.cabin_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.dat_status)}"><b>DAT</b>${esc(s.dat_status||"Chưa thực hiện")}</span><span class="progress-chip ${progressTone(s.graduation_status)}"><b>Tốt nghiệp</b>${esc(s.graduation_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.exam_status)}"><b>Sát hạch</b>${esc(s.exam_status||"Chưa thi sát hạch")}</span></div>`;
 }
 
+let assistantStudentsReady=false;
 function publishAdminAssistantContext(){
   if(me?.role!=="admin")return;
   // Keep the launcher available on touch devices without preparing all student data at startup.
   window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__=(metadataOnly=false)=>{
     if(!token||me?.role!=="admin")return null;
     if(metadataOnly)return {role:"admin"};
+    if(!assistantStudentsReady)return {role:"admin",students:null};
   const theoryByStudent=new Map(theoryProgress.map(item=>[String(item.student_id),item]));
   const warningsByStudent=new Map();
   for(const warning of earlyWarnings){
@@ -135,7 +137,7 @@ async function boot(){
     if(me.force_change_password)openForcedPassword();
   }catch(err){clearAuth();showLogin();if(err?.message)$("loginError").textContent=err.message}
 }
-function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
+function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";assistantStudentsReady=false;delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
 function saveAuth(remember){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}const store=remember?localStorage:sessionStorage;store.setItem("hv_token",token);store.setItem("hv_auth_kind",authKind)}
 function releaseAuthFirstPaint(){document.documentElement.classList.remove("auth-restoring")}
 function showLogin(){
@@ -157,6 +159,7 @@ function showApp(){
   document.querySelectorAll(".admin-only").forEach(x=>x.classList.toggle("hidden",me.role!=="admin"));
   $("ownerFilter").classList.toggle("hidden",me.role!=="admin");
   $("studentOwnerWrap").classList.toggle("hidden",me.role!=="admin");
+  publishAdminAssistantContext();
 }
 function nextPaint(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))}
 
@@ -217,6 +220,7 @@ $("logoutBtn").onclick=async()=>{busy(true);try{await window.hvDisablePhonePush?
 async function loadStudents(){
   try{
     students=await rpc("app_list_students",{p_token:token,p_owner_id:me.role==="admin"?($("ownerFilter").value||null):null})||[];
+    assistantStudentsReady=Array.isArray(students);
     await nextPaint();
     try{trainingRequests=await rpc("app_list_training_requests",{p_token:token,p_student_id:null})||[]}
     catch(error){if(!/app_list_training_requests|schema cache|PGRST202/i.test(error?.message||""))throw error;trainingRequests=[]}
@@ -499,9 +503,6 @@ function renderStudents({searchOnly=false}={}){
   $("studentListTitle").textContent=labels[statFilter][0];$("studentListNote").textContent=labels[statFilter][1];
   document.querySelectorAll("[data-stat-filter]").forEach(card=>{const active=card.dataset.statFilter===statFilter;card.classList.toggle("active",active);card.setAttribute("aria-pressed",String(active))});
   if(!searchOnly)safeRender("renderAccountNotifications",renderAccountNotifications);
-  if(!searchOnly){
-    setTimeout(()=>safeRender("publishAdminAssistantContext",publishAdminAssistantContext),0);
-  }
 }
 function warningIcon(type){return{attendance:"✓",theory:"600",finance:"₫",profile:"▤",schedule:"▣",training:"◷"}[type]||"!"}
 function warningTypeLabel(type){return{attendance:"Chuyên cần",theory:"Lý thuyết",finance:"Học phí",profile:"Hồ sơ",schedule:"Lịch thi",training:"Giờ đào tạo"}[type]||"Cảnh báo"}
