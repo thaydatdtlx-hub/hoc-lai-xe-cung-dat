@@ -118,6 +118,31 @@ export function installAdminNoticeCenter({rpc,getToken,getMe,toast}){
  function renderList(){const list=dialog.querySelector("[data-list]");list.replaceChildren();const rows=notices.filter(n=>norm(n.title+" "+n.body+" "+n.place+" "+n.address).includes(norm(search))).filter(n=>filter==="all"||filter==="active"&&active(n)||filter==="draft"&&n.draft||filter==="pending"&&active(n)&&n.required&&n.recipients?.some(r=>!r.ack)||filter==="scheduled"&&state(n)==="Hẹn giờ"||filter==="ended"&&["Đã tắt","Hết hạn"].includes(state(n)));if(!rows.length){list.append(el("p","hv5-empty","Không có thông báo phù hợp."));return}for(const n of rows){const item=el("article","hv5-row");item.dataset.level=n.level;const top=el("div","hv5-row-top");top.append(el("span","hv5-pill",labels[n.level]),el("span","hv5-muted",state(n)));item.append(top,el("h4","",n.title),el("p","hv5-row-body",n.body));const rec=n.recipients||[],ack=rec.filter(r=>r.ack).length,seen=rec.filter(r=>r.seen).length;item.append(el("p","hv5-muted",(categories[n.category]||"Thông báo")+" · "+fmt(n.created)+" · "+rec.length+" người nhận"),el("p","hv5-muted","Đã xem "+seen+"/"+rec.length+(n.required?" · Đã xác nhận "+ack+"/"+rec.length:"")));const actions=el("div","hv5-row-actions");actions.append(btn("Chi tiết",()=>showDetail(n),"hv5-link"),btn("Sửa",()=>edit(n),"hv5-link"),btn("Xem trước",()=>setupPopup(popup,n,{preview:true,recipientName:previewName(n)}),"hv5-link"));if(!n.draft)actions.append(btn(n.enabled?"Tắt":"Bật",()=>mutate("admin_toggle",n),"hv5-link"));if(active(n)&&n.required&&ack<rec.length)actions.append(btn("Nhắc lại",()=>mutate("admin_remind",n),"hv5-link"));actions.append(btn("Xóa",()=>mutate("admin_delete",n),"hv5-danger"));item.append(actions);list.append(item)}}
  async function reload(){setStatus("Đang tải dữ liệu...");const data=await call("admin_list");students=Array.isArray(data?.students)?data.students:[];notices=Array.isArray(data?.notices)?data.notices:[];targets(fields().target.value);renderStats();renderList();setStatus(notices.length+" thông báo")}
  entry.onclick=async()=>{if(getMe()?.role!=="admin"||getMe()?.force_change_password)return;try{if(!dialog)build();hide($("notificationDialog"));show(dialog);await reload()}catch(e){if(dialog)setStatus(errorText(e));else toast?.(errorText(e))}}
+ // Only populate the existing composer. All writes use its existing confirmation and validation.
+ async function prepare(draft){
+  if(getMe()?.role!=="admin"||getMe()?.force_change_password||busy)return false;
+  const ids=[...new Set((draft.ids||[]).map(String))];if(!ids.length)return false;
+  const session=getToken();
+  try{
+    if(!dialog)build();
+    if((editing||fields().title.value.trim()||fields().body.value.trim())&&!confirm("Thay nội dung đang soạn bằng bản nháp từ Trợ lý AI?"))return false;
+    hide($("notificationDialog"));show(dialog);
+    await reload();
+    if(getToken()!==session||getMe()?.role!=="admin"||getMe()?.force_change_password){hide(dialog);return false}
+    reset();
+    const f=fields();f.audience.value="selected";
+    selectedIds=new Set(ids);
+    const key=draft.kind==="passed"?"passed":draft.kind==="exam"?(draft.examType==="graduation"?"graduation":"examination"):draft.kind==="study"?"practice":"custom";
+    f.template.value=key;
+    if(key!=="custom"){f.title.value=NOTICE_TEMPLATES[key].title;f.category.value=NOTICE_TEMPLATES[key].category;if(key==="passed")f.body.value=PASSED_MESSAGE;else f.practiceNote.value=String(draft.body||"").slice(0,2800)}
+    else{f.title.value=String(draft.title||"Thông báo").slice(0,120);f.body.value=String(draft.body||"").slice(0,3000);f.category.value="other"}
+    f.level.value="important";syncTemplate();targets();levelRules(true);locationRules();mapCheck();
+    dialog.querySelector("[data-bulk-only]").checked=true;renderBulk();reach();
+    formError("Bản nháp từ Trợ lý AI, chưa gửi. Kiểm tra người nhận và nội dung; lịch học/thi cần điền đầy đủ giờ, địa chỉ và Google Maps trước khi phát hành.");
+    form().scrollIntoView({block:"start",behavior:"smooth"});return true;
+  }catch(e){if(dialog)setStatus(errorText(e));else toast?.(errorText(e));return false}
+ }
+ return {prepare};
 }
 
 export function createStudentNoticeCenter({rpc,getToken,getMe,getStudentName,onChange,toast}){
