@@ -62,7 +62,7 @@ function progressHtml(s){
   return `<div class="progress-list"><span class="progress-chip ${progressTone(s.online_status)}"><b>Online</b><span>${esc(s.online_status||"Chưa hoàn thành")}${onlineDates?`<small>${esc(onlineDates)}</small>`:""}</span></span><span class="progress-chip ${progressTone(s.cabin_status)}"><b>Cabin</b>${esc(s.cabin_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.dat_status)}"><b>DAT</b>${esc(s.dat_status||"Chưa thực hiện")}</span><span class="progress-chip ${progressTone(s.graduation_status)}"><b>Tốt nghiệp</b>${esc(s.graduation_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.exam_status)}"><b>Sát hạch</b>${esc(s.exam_status||"Chưa thi sát hạch")}</span></div>`;
 }
 
-let assistantStudentsReady=false,assistantScheduleCache=null,assistantSchedulePending=null;
+let assistantStudentsReady=false,assistantScheduleCache=null,assistantSchedulePending=null,assistantPaymentCache=null;
 async function refreshAssistantSchedule(){
   if(!token||me?.role!=="admin"||me?.force_change_password)return false;
   if(assistantScheduleCache&&Date.now()-assistantScheduleCache.fetchedAt<30000)return true;
@@ -84,7 +84,15 @@ async function refreshAssistantSchedule(){
 function publishAdminAssistantContext(){
   if(me?.role!=="admin")return;
   // Keep the launcher available on touch devices without preparing all student data at startup.
-  window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__=refreshAssistantSchedule;
+  window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__=async({schedule=false,finance=false}={})=>{
+    if(!token||me?.role!=="admin"||me?.force_change_password)return;
+    const activeToken=token,tasks=[];
+    if(schedule)tasks.push(refreshAssistantSchedule());
+    if(finance)tasks.push(assistantReadRpc("app_list_student_payments",{p_token:activeToken,p_student_id:null},{proxyTimeoutMs:6500,directTimeoutMs:4500}).then(rows=>{
+      if(token===activeToken&&me?.role==="admin")assistantPaymentCache=Array.isArray(rows)?rows:null;
+    }).catch(()=>{if(token===activeToken)assistantPaymentCache=null}));
+    await Promise.allSettled(tasks);
+  };
   window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__=(metadataOnly=false)=>{
     if(!token||me?.role!=="admin"||me?.force_change_password)return null;
     if(metadataOnly)return {role:"admin"};
@@ -111,10 +119,10 @@ function publishAdminAssistantContext(){
       warnings:warningsByStudent.get(String(student.id))||[],upcoming,scheduleEntries
     };
   });
-  return {role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,scope:$("ownerFilter")?.value?"Học viên theo bộ lọc nhân viên":"Toàn bộ hồ sơ đang hiển thị",scheduleData:assistantScheduleCache,readiness:{payments:paymentsReady,attendance:attendanceReady,theory:theoryProgressReady},payments:paymentsReady?paymentHistory.filter(item=>!item.voided_at).map(item=>({date:item.payment_date,amount:Number(item.amount)||0,studentId:String(item.student_id)})):null,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))};
+  return {role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,scope:$("ownerFilter")?.value?"Học viên theo bộ lọc nhân viên":"Toàn bộ hồ sơ đang hiển thị",scheduleData:assistantScheduleCache,readiness:{payments:paymentsReady,attendance:attendanceReady,theory:theoryProgressReady},payments:Array.isArray(assistantPaymentCache)?assistantPaymentCache.filter(item=>!item.voided_at).map(item=>({date:item.payment_date,amount:Number(item.amount)||0,studentId:String(item.student_id)})):null,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))};
   };
   window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__=(action,studentId="")=>{
-    if(!token||me?.role!=="admin")return false;
+    if(!token||me?.role!=="admin"||me?.force_change_password)return false;
     if(action==="warnings"){const button=$("warningViewAll");if(!button||button.classList.contains("hidden"))return false;button.click();return true}
     if(action==="schedule"){location.href="/lich-dao-tao.html";return true}
     const student=students.find(item=>String(item.id)===String(studentId));if(!student)return false;
@@ -166,7 +174,7 @@ async function boot(){
     if(me.force_change_password)openForcedPassword();
   }catch(err){clearAuth();showLogin();if(err?.message)$("loginError").textContent=err.message}
 }
-function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";assistantStudentsReady=false;assistantScheduleCache=null;assistantSchedulePending=null;delete window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__;delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;delete window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
+function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";assistantStudentsReady=false;assistantScheduleCache=null;assistantSchedulePending=null;assistantPaymentCache=null;delete window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__;delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;delete window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
 function saveAuth(remember){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}const store=remember?localStorage:sessionStorage;store.setItem("hv_token",token);store.setItem("hv_auth_kind",authKind)}
 function releaseAuthFirstPaint(){document.documentElement.classList.remove("auth-restoring")}
 function showLogin(){
@@ -671,6 +679,7 @@ function renderPaymentLedger(){
   setPaymentFormState(selected);
 }
 async function loadPaymentHistory(studentId=null){
+  assistantPaymentCache=null;
   if(!paymentsReady)return renderPaymentLedger();
   paymentHistory=await rpc("app_list_student_payments",{p_token:token,p_student_id:studentId||null})||[];
   renderPaymentLedger();

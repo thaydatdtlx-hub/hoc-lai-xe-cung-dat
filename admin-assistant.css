@@ -9,3 +9,5 @@
 @media(prefers-reduced-motion:reduce){.admin-assistant-panel{transition:none}.admin-assistant-loading i{animation:none}}
 
 .admin-assistant-draft{display:block;box-sizing:border-box;width:100%;min-width:0;margin-top:10px;padding:10px;border:1px solid #d3dee8;border-radius:10px;background:#fff;color:#172b43;font:inherit;line-height:1.5;resize:vertical;font-size:16px}.admin-assistant-suggestions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:128px;overflow:auto;align-content:start;flex-shrink:0}.admin-assistant-suggestions button{min-height:40px;white-space:normal;border-radius:10px;font-size:11px;text-align:left;line-height:1.3}.admin-assistant-messages{min-height:0}.admin-assistant-bubble{min-width:0;overflow-wrap:anywhere}
+
+.admin-assistant-task-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}.admin-assistant-task-actions button{border:1px solid #dce5ee;border-radius:9px;min-height:42px;background:#f4f8fc;color:#174775;font-size:11px;font-weight:700;padding:6px;white-space:normal}.admin-assistant-global-action{white-space:normal;line-height:1.4;min-height:44px}.admin-assistant-suggestions{max-height:100px}
