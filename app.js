@@ -82,19 +82,20 @@ function publishAdminAssistantContext(){
     const attendance=attendanceSummary(records);
     const account=studentAccounts.find(item=>String(item.student_id)===String(student.id));
     const schedule=parseScheduleFromNotes(student.notes||"")||{dates:{},locations:{}};
-    const upcoming=Object.entries(schedule.dates||{}).map(([type,date])=>({type,date,location:schedule.locations?.[type]||""})).filter(item=>{const time=new Date(item.date).valueOf();return Number.isFinite(time)&&time>=now}).sort((a,b)=>new Date(a.date)-new Date(b.date));
+    const scheduleEntries=Object.entries(schedule.dates||{}).map(([type,date])=>({type,date,location:schedule.locations?.[type]||""})).filter(item=>Number.isFinite(new Date(item.date).valueOf()));
+    const upcoming=scheduleEntries.filter(item=>new Date(item.date).valueOf()>=now).sort((a,b)=>new Date(a.date)-new Date(b.date));
     return{
       id:String(student.id),name:student.name||"Chưa có tên",studentCode:student.student_code||"",phone:student.phone||"",cccd:student.cccd||"",course:student.course||"",licenseClass:student.license_class||"",address:student.address||"",profileStatus:student.profile_status||"",onlineStatus:student.online_status||"",cabinStatus:student.cabin_status||"",datStatus:student.dat_status||"",graduationStatus:student.graduation_status||"",examStatus:student.exam_status||"",tuitionTotal:Number(student.tuition_total)||0,paid:Number(student.paid)||0,debt:Math.max(0,(Number(student.tuition_total)||0)-(Number(student.paid)||0)),account:account?{username:account.username||"",active:Boolean(account.active)}:null,
       theory:{answered:Number(theory.answered_count)||0,correct:Number(theory.correct_count)||0,exams:Number(theory.exam_count)||0,passedExams:Number(theory.passed_exam_count)||0,bestScore:Number(theory.best_score)||0,bestTotal:Number(theory.best_total)||0,lastActivity:theory.last_activity||theory.latest_exam?.submitted_at||""},
       attendance:{sessions:attendance.sessions||0,present:attendance.present||0,absent:attendance.absent||0,excused:attendance.excused||0,actualMinutes:attendance.actualMinutes||0,rate:attendance.rate||0},
-      warnings:warningsByStudent.get(String(student.id))||[],upcoming
+      warnings:warningsByStudent.get(String(student.id))||[],upcoming,scheduleEntries
     };
   });
-  return {role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))};
+  return {role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,scope:$("ownerFilter")?.value?"Học viên theo bộ lọc nhân viên":"Hồ sơ đang tải",readiness:{payments:paymentsReady,attendance:attendanceReady,theory:theoryProgressReady},payments:paymentsReady?paymentHistory.filter(item=>!item.voided_at).map(item=>({date:item.payment_date,amount:Number(item.amount)||0,studentId:String(item.student_id)})):null,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))};
   };
   window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__=(action,studentId="")=>{
     if(!token||me?.role!=="admin")return false;
-    if(action==="warnings"){$("warningViewAll")?.click();return true}
+    if(action==="warnings"){const button=$("warningViewAll");if(!button||button.classList.contains("hidden"))return false;button.click();return true}
     if(action==="schedule"){location.href="/lich-dao-tao.html";return true}
     const student=students.find(item=>String(item.id)===String(studentId));if(!student)return false;
     if(action==="profile")openStudent(student);

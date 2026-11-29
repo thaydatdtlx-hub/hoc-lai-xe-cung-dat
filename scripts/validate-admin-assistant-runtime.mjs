@@ -43,6 +43,16 @@ const c={window:w,Intl,Date,Set,Map,Number,String,Math};vm.createContext(c);
 vm.runInContext(code+"\nthis.answer=answer;this.context=context;",c);
 for(const q of ["Nguyễn Văn Kiểm Thử","TEST-001","0900000001","Ai còn nợ học phí?","Ai chưa học 600 câu?","Ai có chuyên cần thấp?","Học viên cần cảnh báo","Hồ sơ thiếu","Lịch học 30 ngày tới"]){const a=c.answer(q);assert.equal(a.cards?.length,1,q)}
 assert.equal(c.answer("Tổng quan hôm nay").metrics[0].value,1);
+const day=c.answer("Báo cáo hôm nay");assert.equal(day.metrics.length,4);assert.match(day.text,/Chưa tải được lịch sử thu/);
+assert.equal(c.answer("Cảnh báo tiến độ").cards.length,1);
+assert.equal(c.answer("Ai chưa hoàn thành DAT?").cards.length,1);
+assert.equal(c.answer("Ai cần thi lại?").cards.length,0);
+assert.match(c.answer("Soạn thông báo lịch thi").draft,/\[Địa chỉ \/ Google Maps\]/);
+assert.match(c.answer("Soạn nhắc học phí").draft,/\[Số tiền còn lại\]/);
+assert.match(c.answer("Soạn nhắc học phí TEST-001").draft,/10.000.000/);
+assert.ok(!c.answer("Soạn chúc mừng thi đậu TEST-001").draft);
+assert.match(c.answer("Soạn chúc mừng thi đậu").draft,/CHÚC MỪNG/);
+assert.equal(c.answer("Lịch thi 7 ngày tới").globalAction,"schedule");
 ready=false;assert.match(c.answer("Tổng quan hôm nay").text,/đang được tải/);
 allowed=false;assert.equal(c.context(true),null);
-console.log("PASS: assistant lookup (10 scenarios), unavailable data, admin access, open/close and 100 stable observer cycles.");
+console.log("PASS: assistant lookup (10 scenarios), phase 1 (10 scenarios), unavailable data, admin access, open/close and 100 stable observer cycles.");
