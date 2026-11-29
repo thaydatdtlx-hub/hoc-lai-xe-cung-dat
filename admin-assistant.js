@@ -141,7 +141,7 @@ function legacyAnswer(query,data){
 
 
 function naturalText(query){
-  return normalize(query).replace(/\bhoc (?:fi|fhi|phii)\b/g,"hoc phi").replace(/\b(?:no tien|thieu tien|chua dong du tien|chua nop du tien|chua tra het tien|chua thanh toan het|chua thanh toan du|chua dong het|chua nop het|chua dong du|chua nop du|can dong them tien|can nop them tien|chua tra du)\b/g,"con no hoc phi").replace(/\b(?:da thanh toan het|da dong du tien|da nop du tien|da dong du hoc phi|da dong het|khong con no|het no)\b/g,"da dong du").replace(/\b(?:dong tien|nop tien|dong them tien|thanh toan tien|nhac tien)\b/g,"hoc phi").replace(/\b(?:rot sat hach|rot thi|thi truot|thi hong|khong dat sat hach)\b/g,"thi rot").replace(/\b(?:da vuot qua sat hach|thi dat sat hach|thi do|da do)\b/g,"da dau").replace(/\b(?:tap lai dat|chay dat)\b/g,"dat");
+  return normalize(query).replace(/\b(?:hoc (?:fi|fhi|phii)|hpc phi)\b/g,"hoc phi").replace(/\b(?:no tien|thieu tien|chua dong du tien|chua nop du tien|chua tra het tien|chua thanh toan het|chua thanh toan du|chua dong het|chua nop het|chua dong du|chua nop du|can dong them tien|can nop them tien|chua tra du)\b/g,"con no hoc phi").replace(/\b(?:da thanh toan het|da dong du tien|da nop du tien|da dong du hoc phi|da dong het|khong con no|het no)\b/g,"da dong du").replace(/\b(?:dong tien|nop tien|dong them tien|thanh toan tien|nhac tien)\b/g,"hoc phi").replace(/\b(?:rot sat hach|rot thi|thi truot|thi hong|khong dat sat hach)\b/g,"thi rot").replace(/\b(?:da vuot qua sat hach|thi dat sat hach|thi do|da do)\b/g,"da dau").replace(/\b(?:tap lai dat|chay dat)\b/g,"dat");
 }
 const scopeRef=q=>/\b(?:trong so do|trong so nay|trong nhom do|trong nhom nay|trong danh sach (?:do|nay|tren)|nhung nguoi (?:do|tren)|cac ban (?:do|nay)|nhom (?:do|nay|tren)|so do|nhac ho|cho ho|ho con|ho da|ho chua|nhac cac ban nay|ban do|nguoi do|ban nay|nguoi nay|trong day)\b/.test(q);
 function safeDay(value){
@@ -188,7 +188,8 @@ function answer(query,state={}){
   const fail=/\b(?:thi rot|thi lai|thi chua dat)\b/.test(q),passed=!fail&&/\b(?:da dau|thi dau|thi dat|nhan bang)\b/.test(q);
   const progressFields=[["dat","datStatus","DAT"],["cabin","cabinStatus","Cabin"],["online","onlineStatus","Online"]].filter(([word])=>new RegExp("\\b"+word+"\\b").test(q));
   const progress=/\b(?:chua|thieu|dang|canh bao tien do)\b/.test(q)&&progressFields.length>0;
-  const schedule=/\b(?:lich|sap thi|tuan nay|tuan toi|tuan sau|ngay mai|ngay toi|khi nao|hom nay)\b/.test(q)&&/\b(?:thi|sat hach|tot nghiep|hoc|ca|dat|cabin|sa hinh|lich)\b/.test(q)&&!/\b(?:bao cao|tong quan|cong viec)\b/.test(q);
+  const revenue=/\b(?:doanh thu|thu hoc phi|thu duoc|tien thu)\b/.test(q)&&!debt&&!debtFree;
+  const schedule=!revenue&&!/\b(?:bao cao|tong quan|cong viec)\b/.test(q)&&(/\b(?:lich|sap thi|khi nao)\b/.test(q)||(/\b(?:tuan nay|tuan toi|tuan sau|ngay mai|hom nay)\b/.test(q)&&(/\b(?:thi|sat hach|tot nghiep)\b/.test(q)&&!fail&&!passed||/\b(?:ca hoc|buoi hoc|hoc cabin|hoc sa hinh|thuc hanh)\b/.test(q))));
   const theoryMissing=/\b(?:chua hoc 600|chua bat dau.*600|chua on|chua luyen|chua thi thu|ly thuyet.*chua)\b/.test(q);
   const attendance=/\b(?:chuyen can|vang|nghi hoc|diem danh)\b/.test(q)&&/\b(?:thap|nhieu|duoi|kem|vang|nghi hoc)\b/.test(q);
   const profile=/\b(?:ho so thieu|thieu ho so|ho so chua|chua du ho so)\b/.test(q);
@@ -197,8 +198,9 @@ function answer(query,state={}){
   if(exact.length)students=students.filter(s=>exact.some(m=>m.id===s.id));
   if(debt&&!debtFree)students=students.filter(s=>s.debt>0);
   if(debtFree)students=students.filter(s=>s.debt===0);
-  const amount=q.match(/\b(?:tren|hon|tu|duoi|it hon)\s+(\d+(?:[.,]\d+)?)\s*(trieu|tr|nghin|ngan|k)\b/);
-  if(debt&&amount){const raw=normalize(query).match(/\b(?:tren|hon|tu|duoi|it hon)\s+(\d+)\s*(trieu|tr|nghin|ngan|k)\b/);if(!raw)return {text:"Vui lòng nhập mức tiền bằng số nguyên, ví dụ: nợ trên 5 triệu."};const limit=Number(raw[1])*(/trieu|^tr$/.test(raw[2])?1000000:1000);students=students.filter(s=>/\b(?:duoi|it hon)\b/.test(q)?s.debt<limit:/\btu \d/.test(q)?s.debt>=limit:s.debt>limit)}
+  const rawAmount=String(query).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
+  const amount=rawAmount.match(/\b(tren|hon|tu|duoi|it hon)\s+(\d+(?:[.,]\d+)?)\s*(trieu|tr|nghin|ngan|k)\b/);
+  if(debt&&amount){const limit=Number(amount[2].replace(",","."))*(/trieu|^tr$/.test(amount[3])?1000000:1000);students=students.filter(s=>/duoi|it hon/.test(amount[1])?s.debt<limit:amount[1]==="tu"?s.debt>=limit:s.debt>limit)}
   if(fail)students=students.filter(s=>/thi rot/.test(normalize(s.examStatus)));
   if(passed)students=students.filter(isPassed);
   if(progress)students=students.filter(s=>isCar(s)&&!isPassed(s)&&progressFields.every(([,field])=>!isDone(s[field])));
@@ -221,8 +223,8 @@ function answer(query,state={}){
     }else reply=noticeDraft(full,kind,[]);
   }else if(schedule)reply=scheduleLookup(data,q);
   else if(/\b(?:bao cao hom nay|bao cao hang ngay|cong viec hom nay)\b/.test(q))reply=dailyReport(data);
-  else if(/\b(?:tong quan|bao cao nhanh|tinh hinh)\b/.test(q))reply=overview(data);
-  else if(debt||debtFree||fail||passed||progress||theoryMissing||attendance||profile||warning||license||follow){
+  else if(/\b(?:tong quan|bao cao nhanh|tinh hinh)\b/.test(q)&&!debt&&!revenue&&!debtFree&&!fail&&!passed&&!progress)reply=overview(data);
+  else if(!revenue&&(debt||debtFree||fail||passed||progress||theoryMissing||attendance||profile||warning||license||follow)){
     if(!debt&&!debtFree&&!fail&&!passed&&!progress&&!theoryMissing&&!attendance&&!profile&&!warning&&!license&&follow&&!/\b(?:bao nhieu|danh sach|xem lai|thong tin)\b/.test(q))return {text:"Bạn muốn tra cứu thêm thông tin gì trong nhóm trước?"};
     if((theoryMissing&&full.readiness?.theory===false)||(attendance&&full.readiness?.attendance===false))return {text:"Dữ liệu lý thuyết hoặc điểm danh chưa tải đầy đủ. Không thể kết luận chính xác."};
     if(debt)students=[...students].sort((a,b)=>b.debt-a.debt);
@@ -230,7 +232,7 @@ function answer(query,state={}){
     const total=debt?" Tổng công nợ: "+money(sumDebt(students))+".":"";
     reply=listResult(prefix+students.length+" học viên"+(labels.length?" "+labels.join(" và "):" phù hợp")+(license?" (hạng "+license[1].toUpperCase()+")":"")+"."+total,students,s=>[debt||debtFree?"Còn "+money(s.debt):"",fail||passed?s.examStatus:"",progress?progressFields.map(([,field,label])=>label+": "+(s[field]||"Chưa cập nhật")).join(" · "):"",theoryMissing?"Chưa có hoạt động lý thuyết":"",attendance?s.attendance.rate+"% · "+s.attendance.absent+" vắng":"",profile?s.profileStatus:"",warning?s.warnings.map(w=>w.title).slice(0,2).join(" · "):""].filter(Boolean).join(" · "));
     if(fail)reply.globalAction="schedule";
-  }else if(/\b(?:doanh thu|thu hoc phi|thu duoc|tien thu)\b/.test(q)){
+  }else if(revenue){
     const today=safeDay(new Date()),month=today.slice(0,7),ids=new Set(students.map(s=>s.id));
     if(!Array.isArray(full.payments))return {text:"Chưa tải được lịch sử thu học phí; không thể báo cáo doanh thu."};
     if(!/\b(?:thang nay|hom nay)\b/.test(q))return {text:"Bạn muốn xem số tiền thu học phí hôm nay hay tháng này?"};
