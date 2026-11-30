@@ -41,6 +41,19 @@
   <link rel="stylesheet" href="/login-isolated-v20.css?v=3" data-login-isolated-v20="true">
   <link rel="stylesheet" href="/login-final-v24.css?v=24" data-login-final-v24="true">
   <link rel="stylesheet" href="/login-final-v28.css?v=28-2" data-login-final-v28="true">
+<style id="admin-vn-clock-style">
+#app .admin-vn-clock{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:0 0 auto;max-width:100%;min-height:32px;padding:3px 5px 3px 8px;border:1px solid #dce5f0;border-radius:8px;background:#f8faff;color:#526780;font-size:12px;font-weight:600;line-height:1.4;white-space:nowrap;letter-spacing:normal;font-variant-numeric:tabular-nums}
+#app .admin-vn-clock-icon{width:16px;height:16px;flex:none;color:#2563eb}
+#app .admin-vn-date{color:inherit;font-size:inherit;white-space:nowrap}
+#app .admin-vn-time{min-width:65px;text-align:center;padding:3px 7px;border-radius:5px;border:1px solid #cbd9ff;background:#eaf0ff;color:#2563eb;font-size:12px;font-weight:700;white-space:nowrap}
+#app .topbar .admin-vn-clock{position:relative;z-index:1;align-self:center}
+@media(max-width:720px){
+ #app .mobile-appbar{display:flex!important;flex-wrap:wrap!important;align-content:center!important;row-gap:5px!important;height:calc(104px + env(safe-area-inset-top));min-height:calc(104px + env(safe-area-inset-top));}
+ #app .mobile-appbar .admin-vn-clock{order:3;flex-basis:100%;min-height:30px;max-height:30px;padding:2px 5px;justify-content:center}
+ #app .mobile-page-tabs{top:calc(104px + env(safe-area-inset-top))!important}
+ #app #dashboardMain>section{scroll-margin-top:180px}
+}
+</style>
 </head>
 <body class="login-v20-active">
   <div id="login" class="login-page login-v20" data-vip-version="15-professional">
@@ -151,7 +164,7 @@
     <header class="topbar">
       <div class="driving-scene" aria-hidden="true"><svg viewBox="0 0 520 170"><path class="road-edge" d="M15 160L215 15h98l192 145z"/><path class="road" d="M58 160L227 25h74l160 135z"/><path class="lane" d="M250 148l9-31h12l8 31zm17-52 6-22h9l5 22zm11-40 4-15h7l4 15z"/><g class="car"><path d="M132 98l21-31c5-8 12-12 22-12h65c10 0 18 4 24 12l22 31 16 6c8 3 13 10 13 18v20H112v-20c0-9 5-16 14-19z"/><path class="glass" d="M161 71h93l17 27H144z"/><circle cx="151" cy="141" r="14"/><circle cx="276" cy="141" r="14"/><path class="light" d="M119 111h28v12h-28zm162 0h28v12h-28z"/></g></svg></div>
       <div class="brand-area"><div class="brand-mark" aria-hidden="true"><img src="/logo-thay-dat-compact.webp?v=15" alt=""></div><div class="brand-copy"><p class="eyebrow">THẦY ĐẠT · ĐÀO TẠO LÁI XE TRỌN GÓI</p><div class="system-badge">HỆ THỐNG QUẢN LÝ ĐÀO TẠO</div><h1>Quản lý học viên</h1><p class="brand-slogan">Uy tín · Tận tâm · Không phát sinh</p><a class="brand-link" href="https://daotaolaixetrongoi.com" target="_blank" rel="noopener noreferrer">🌐 daotaolaixetrongoi.com</a></div></div>
-      <div class="account"><span id="accountName"></span><button id="notificationBtn" class="notification-btn" type="button"><i aria-hidden="true">🔔</i> Thông báo <b id="notificationBadge" class="hidden">0</b></button><button id="changePasswordBtn">Đổi mật khẩu</button><button id="logoutBtn">Đăng xuất</button></div>
+      <div class="account"><span id="accountName"></span><div class="admin-vn-clock" role="group" aria-label="Thời gian Việt Nam"><svg class="admin-vn-clock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><time class="admin-vn-date" data-admin-vn-date></time><time class="admin-vn-time" data-admin-vn-time></time></div><button id="notificationBtn" class="notification-btn" type="button"><i aria-hidden="true">🔔</i> Thông báo <b id="notificationBadge" class="hidden">0</b></button><button id="changePasswordBtn">Đổi mật khẩu</button><button id="logoutBtn">Đăng xuất</button></div>
     </header>
 
     <header class="mobile-appbar" aria-label="Điều hướng quản lý trên điện thoại">
@@ -161,6 +174,7 @@
         <button class="mobile-notification-trigger" type="button" data-mobile-click="notificationBtn" aria-label="Mở thông báo"><span data-mobile-icon="bell"></span><b id="mobileAdminNotificationBadge" class="hidden">0</b></button>
         <button id="mobileAdminAccountBtn" class="mobile-avatar" type="button" aria-label="Mở tài khoản">ĐĐ</button>
       </div>
+      <div class="admin-vn-clock" role="group" aria-label="Thời gian Việt Nam"><svg class="admin-vn-clock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><time class="admin-vn-date" data-admin-vn-date></time><time class="admin-vn-time" data-admin-vn-time></time></div>
       <div id="mobileAdminAccountMenu" class="mobile-account-menu hidden">
         <strong id="mobileAdminAccountName">Tài khoản quản lý</strong><small>Quản trị hệ thống</small>
         <button type="button" data-mobile-click="changePasswordBtn">Đổi mật khẩu</button>
@@ -717,5 +731,11 @@
   <script type="module" src="/mobile-dashboard.js?v=20261124-compact-tools"></script>
   <script type="module" src="/admin-assistant.js?v=1"></script>
   <script type="module" src="/driving-refresh-admin.js?v=1"></script>
+<script id="admin-vn-clock-script">
+(()=>{const dates=document.querySelectorAll('[data-admin-vn-date]'),times=document.querySelectorAll('[data-admin-vn-time]');if(!dates.length||!times.length)return;
+const tz='Asia/Ho_Chi_Minh',weekday=new Intl.DateTimeFormat('vi-VN',{timeZone:tz,weekday:'long'}),date=new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'2-digit',month:'2-digit',year:'numeric'}),time=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function update(){const now=new Date(),day=weekday.format(now),d=date.format(now),t=time.format(now),parts=d.split('/'),label=day.charAt(0).toUpperCase()+day.slice(1)+', '+d;for(const el of dates){if(el.textContent!==label){el.textContent=label;el.dateTime=parts[2]+'-'+parts[1]+'-'+parts[0]}}for(const el of times){if(el.textContent!==t){el.textContent=t;el.dateTime=t}}}
+update();setInterval(update,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)update()});})();
+</script>
 </body>
 </html>
