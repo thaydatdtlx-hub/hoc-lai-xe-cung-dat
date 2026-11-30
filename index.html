@@ -54,6 +54,70 @@
  #app #dashboardMain>section{scroll-margin-top:180px}
 }
 </style>
+<style id="admin-appearance-style">
+#app{--as-accent:#2563eb;--as-paper:#fff;--as-surface:#f3f6fa;--as-line:#e0e7ef;--as-ink:#182339;--as-muted:#63748c}
+#app[data-as-dark="true"]{--as-paper:#192433;--as-surface:#101823;--as-line:#364357;--as-ink:#edf3fc;--as-muted:#aebcd0;color-scheme:dark;background:var(--as-surface);color:var(--as-ink);min-height:100vh}
+#app .admin-vn-clock{border-color:var(--as-line);background:var(--as-paper);color:var(--as-muted)}
+#app .admin-vn-clock-icon,#app .admin-vn-time{color:var(--as-accent)}
+#app .admin-vn-time{border-color:color-mix(in srgb,var(--as-accent) 28%,var(--as-line));background:color-mix(in srgb,var(--as-accent) 10%,var(--as-paper))}
+#app[data-as-clock="off"] .topbar .admin-vn-clock,#app[data-as-clock="off"] .mobile-appbar .admin-vn-clock{display:none!important}
+#app [data-as-open]{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#app #mobileAdminAccountMenu [data-as-open]{justify-content:flex-start}
+#app #adminAppearanceDialog{width:min(860px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);padding:0!important;border:1px solid var(--as-line);border-radius:16px;background:var(--as-paper);color:var(--as-ink);overflow:auto;box-shadow:0 22px 80px #09162a50;font-family:Inter,"Segoe UI",Arial,sans-serif}
+#app #adminAppearanceDialog:not([open]){display:none!important}
+#app #adminAppearanceDialog::backdrop{background:#0a182b70;backdrop-filter:blur(2px)}
+#adminAppearanceDialog *{box-sizing:border-box}
+#app #adminAppearanceDialog .as-header{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--as-line)}
+#adminAppearanceDialog .as-icon{display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:10px;background:var(--as-accent);color:white}
+#app #adminAppearanceDialog h2{font-size:19px;margin:0;color:var(--as-ink);line-height:1.3}
+#app #adminAppearanceDialog p{margin:4px 0 0;color:var(--as-muted);font-size:13px;line-height:1.5}
+#app #adminAppearanceDialog button{cursor:pointer;font-family:inherit;box-shadow:none}
+#app #adminAppearanceDialog .as-close{margin-left:auto;width:34px;height:34px;padding:0;border:1px solid var(--as-line);border-radius:8px;background:var(--as-paper);color:var(--as-ink);font-size:23px;flex:none}
+#adminAppearanceDialog .as-body{display:grid;grid-template-columns:185px minmax(0,1fr);gap:14px;padding:16px;background:var(--as-surface);align-items:start}
+#adminAppearanceDialog .as-nav,#adminAppearanceDialog .as-card{background:var(--as-paper);border:1px solid var(--as-line);border-radius:12px;padding:12px}
+#adminAppearanceDialog .as-nav>div{display:flex;align-items:center;gap:7px;padding:10px 8px;border-radius:8px;background:color-mix(in srgb,var(--as-accent) 10%,var(--as-paper));color:var(--as-accent);font-weight:700;font-size:13px}
+#app #adminAppearanceDialog .as-nav button{display:block;width:100%;margin-top:4px;padding:9px 12px;text-align:left;border:0;border-radius:6px;background:transparent;color:var(--as-muted);font-size:13px}
+#adminAppearanceDialog .as-content{display:grid;gap:14px;min-width:0}
+#adminAppearanceDialog .as-card{padding:17px;min-width:0;scroll-margin:12px}
+#app #adminAppearanceDialog .as-card h3{margin:0 0 4px;padding:0 0 12px;border-bottom:1px solid var(--as-line);font-size:13px;color:var(--as-accent);letter-spacing:.06em}
+#adminAppearanceDialog .as-row{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1.5fr);align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--as-line)}
+#adminAppearanceDialog .as-row:last-child{border:0;padding-bottom:3px}
+#app #adminAppearanceDialog .as-row strong{font-size:14px;color:var(--as-ink)}
+#adminAppearanceDialog .as-colors{display:flex;flex-wrap:wrap;gap:5px}
+#app #adminAppearanceDialog .as-color{display:grid;place-items:center;width:35px;height:35px;padding:5px;border-radius:8px;background:var(--as-paper);border:1px solid var(--as-line)}
+#adminAppearanceDialog .as-color span{display:grid;place-items:center;width:23px;height:23px;border-radius:50%;color:transparent;font-weight:800}
+#app #adminAppearanceDialog .as-color[aria-pressed="true"]{border-color:var(--as-accent);background:color-mix(in srgb,var(--as-accent) 8%,var(--as-paper))}
+#adminAppearanceDialog .as-color[aria-pressed="true"] span{color:white}
+#adminAppearanceDialog .as-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#app #adminAppearanceDialog .as-choices button,#app #adminAppearanceDialog .as-footer button{padding:10px 8px;border:1px solid var(--as-line);border-radius:8px;background:var(--as-paper);color:var(--as-ink);font-size:13px;font-weight:600}
+#app #adminAppearanceDialog .as-choices button[aria-pressed="true"]{border-color:var(--as-accent);color:var(--as-accent);background:color-mix(in srgb,var(--as-accent) 8%,var(--as-paper))}
+#adminAppearanceDialog .as-switch{display:flex;align-items:center;gap:8px;color:var(--as-ink);font-size:13px;cursor:pointer}
+#app #adminAppearanceDialog .as-switch input{width:18px!important;height:18px!important;min-height:0!important;margin:0;accent-color:var(--as-accent)}
+#adminAppearanceDialog .as-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:13px 18px;border-top:1px solid var(--as-line);font-size:12px;color:var(--as-muted)}
+#adminAppearanceDialog .as-footer span{margin-right:auto}
+#app #adminAppearanceDialog .as-footer .as-done{background:var(--as-accent);border-color:var(--as-accent);color:white;min-width:74px}
+#app[data-as-custom-accent="true"] #dashboardMain .primary{background:var(--as-accent)!important;border-color:var(--as-accent)!important;color:white!important}
+#app[data-as-dark="true"] #dashboardMain :is(.panel,.toolbar,.finance-dashboard,.finance-card,.theory-dashboard,.theory-summary-card,.attendance-dashboard,.attendance-dashboard-grid article,.early-warning-dashboard,.early-warning-metrics article,.early-warning-empty,.stat-card,.mobile-dashboard-home,.mobile-action-window,.mobile-module-card,.student-quick-search,.panel-title,.table-wrap),#app[data-as-dark="true"] :is(.mobile-appbar,.mobile-page-tabs,.mobile-page-tabs button,.mobile-bottom-nav,.mobile-account-menu){background:var(--as-paper)!important;color:var(--as-ink)!important;border-color:var(--as-line)!important}
+#app[data-as-dark="true"] #dashboardMain :is(h1,h2,h3,td,th){color:var(--as-ink)!important}
+#app[data-as-dark="true"] #dashboardMain :is(.panel-title p,.finance-card small,.finance-card em,.stat-card small,.stat-card em,.theory-summary-card small,.attendance-dashboard-grid small,.early-warning-metrics small){color:var(--as-muted)!important}
+#app[data-as-dark="true"] #dashboardMain :is(input,select,textarea,table,thead,tbody,tr,td,th){background:var(--as-paper)!important;border-color:var(--as-line)!important;color:var(--as-ink)!important}
+#app[data-as-dark="true"] #dashboardMain :is(.finance-card strong,.stat-card strong,.theory-summary-card strong,.attendance-dashboard-grid strong,.early-warning-metrics strong,.mobile-module-card strong,.mobile-action-state strong){color:var(--as-ink)!important}
+#app[data-as-dark="true"] .mobile-app-brand :is(strong,small),#app[data-as-dark="true"] .mobile-bottom-nav :is(a,button,small){color:var(--as-ink)!important}
+@media(max-width:720px){
+#app[data-as-clock="off"] .mobile-appbar{height:auto;min-height:calc(66px + env(safe-area-inset-top));flex-wrap:nowrap!important;row-gap:0!important}
+#app[data-as-clock="off"] .mobile-page-tabs{top:calc(66px + env(safe-area-inset-top))!important}
+#app[data-as-clock="off"] #dashboardMain>section{scroll-margin-top:142px}
+#app #adminAppearanceDialog .as-header{padding:13px}
+#adminAppearanceDialog .as-body{grid-template-columns:1fr;padding:10px;gap:10px}
+#adminAppearanceDialog .as-nav{display:flex;flex-wrap:wrap;gap:4px;padding:7px}
+#adminAppearanceDialog .as-nav>div{width:100%}
+#app #adminAppearanceDialog .as-nav button{width:auto;flex:1;margin:0;text-align:center}
+#adminAppearanceDialog .as-card{padding:13px}
+#adminAppearanceDialog .as-row{grid-template-columns:1fr;gap:9px;padding:13px 0}
+#adminAppearanceDialog .as-footer{padding:12px}
+#adminAppearanceDialog .as-footer span{width:100%}
+}
+</style>
 </head>
 <body class="login-v20-active">
   <div id="login" class="login-page login-v20" data-vip-version="15-professional">
@@ -164,7 +228,7 @@
     <header class="topbar">
       <div class="driving-scene" aria-hidden="true"><svg viewBox="0 0 520 170"><path class="road-edge" d="M15 160L215 15h98l192 145z"/><path class="road" d="M58 160L227 25h74l160 135z"/><path class="lane" d="M250 148l9-31h12l8 31zm17-52 6-22h9l5 22zm11-40 4-15h7l4 15z"/><g class="car"><path d="M132 98l21-31c5-8 12-12 22-12h65c10 0 18 4 24 12l22 31 16 6c8 3 13 10 13 18v20H112v-20c0-9 5-16 14-19z"/><path class="glass" d="M161 71h93l17 27H144z"/><circle cx="151" cy="141" r="14"/><circle cx="276" cy="141" r="14"/><path class="light" d="M119 111h28v12h-28zm162 0h28v12h-28z"/></g></svg></div>
       <div class="brand-area"><div class="brand-mark" aria-hidden="true"><img src="/logo-thay-dat-compact.webp?v=15" alt=""></div><div class="brand-copy"><p class="eyebrow">THẦY ĐẠT · ĐÀO TẠO LÁI XE TRỌN GÓI</p><div class="system-badge">HỆ THỐNG QUẢN LÝ ĐÀO TẠO</div><h1>Quản lý học viên</h1><p class="brand-slogan">Uy tín · Tận tâm · Không phát sinh</p><a class="brand-link" href="https://daotaolaixetrongoi.com" target="_blank" rel="noopener noreferrer">🌐 daotaolaixetrongoi.com</a></div></div>
-      <div class="account"><span id="accountName"></span><div class="admin-vn-clock" role="group" aria-label="Thời gian Việt Nam"><svg class="admin-vn-clock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><time class="admin-vn-date" data-admin-vn-date></time><time class="admin-vn-time" data-admin-vn-time></time></div><button id="notificationBtn" class="notification-btn" type="button"><i aria-hidden="true">🔔</i> Thông báo <b id="notificationBadge" class="hidden">0</b></button><button id="changePasswordBtn">Đổi mật khẩu</button><button id="logoutBtn">Đăng xuất</button></div>
+      <div class="account"><span id="accountName"></span><div class="admin-vn-clock" role="group" aria-label="Thời gian Việt Nam"><svg class="admin-vn-clock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><time class="admin-vn-date" data-admin-vn-date></time><time class="admin-vn-time" data-admin-vn-time></time></div><button id="notificationBtn" class="notification-btn" type="button"><i aria-hidden="true">🔔</i> Thông báo <b id="notificationBadge" class="hidden">0</b></button><button type="button" data-as-open><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.6 2.5 2 .9 2.4-1 2 3.5-1.8 1.7v2.8l1.8 1.7-2 3.5-2.4-1-2 .9L14 20h-4l-.6-2.5-2-.9-2.4 1-2-3.5L4.8 12V9.6L3 7.9l2-3.5 2.4 1 2-.9z"/></svg> Cài đặt</button><button id="changePasswordBtn">Đổi mật khẩu</button><button id="logoutBtn">Đăng xuất</button></div>
     </header>
 
     <header class="mobile-appbar" aria-label="Điều hướng quản lý trên điện thoại">
@@ -177,7 +241,7 @@
       <div class="admin-vn-clock" role="group" aria-label="Thời gian Việt Nam"><svg class="admin-vn-clock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><time class="admin-vn-date" data-admin-vn-date></time><time class="admin-vn-time" data-admin-vn-time></time></div>
       <div id="mobileAdminAccountMenu" class="mobile-account-menu hidden">
         <strong id="mobileAdminAccountName">Tài khoản quản lý</strong><small>Quản trị hệ thống</small>
-        <button type="button" data-mobile-click="changePasswordBtn">Đổi mật khẩu</button>
+        <button type="button" data-as-open><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.6 2.5 2 .9 2.4-1 2 3.5-1.8 1.7v2.8l1.8 1.7-2 3.5-2.4-1-2 .9L14 20h-4l-.6-2.5-2-.9-2.4 1-2-3.5L4.8 12V9.6L3 7.9l2-3.5 2.4 1 2-.9z"/></svg> Cài đặt</button><button type="button" data-mobile-click="changePasswordBtn">Đổi mật khẩu</button>
         <button class="danger" type="button" data-mobile-click="logoutBtn">Đăng xuất</button>
       </div>
     </header>
@@ -341,6 +405,13 @@
       </nav>
       <p class="contact-footer__copyright">Copyright © Quốc Đạt · Hệ thống quản lý học viên lái xe</p>
     </footer>
+    <dialog id="adminAppearanceDialog" aria-labelledby="adminAppearanceTitle">
+<div class="as-header"><span class="as-icon"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.6 2.5 2 .9 2.4-1 2 3.5-1.8 1.7v2.8l1.8 1.7-2 3.5-2.4-1-2 .9L14 20h-4l-.6-2.5-2-.9-2.4 1-2-3.5L4.8 12V9.6L3 7.9l2-3.5 2.4 1 2-.9z"/></svg></span><div><h2 id="adminAppearanceTitle">Cài đặt</h2><p>Tùy chỉnh hiển thị cho tài khoản trên thiết bị này</p></div><button type="button" data-as-close aria-label="Đóng cài đặt" class="as-close">×</button></div>
+<div class="as-body"><nav class="as-nav" aria-label="Danh mục cài đặt"><div><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10 2h4l.6 2.5 2 .9 2.4-1 2 3.5-1.8 1.7v2.8l1.8 1.7-2 3.5-2.4-1-2 .9L14 20h-4l-.6-2.5-2-.9-2.4 1-2-3.5L4.8 12V9.6L3 7.9l2-3.5 2.4 1 2-.9z"/></svg> Cài đặt hệ thống</div><button type="button" data-as-section="asAppearance">Giao diện</button><button type="button" data-as-section="asDateTime">Ngày giờ</button></nav><div class="as-content">
+<section id="asAppearance" class="as-card"><h3>GIAO DIỆN</h3><div class="as-row"><div><strong>Màu chủ đạo</strong><p>Màu nhấn cho nút chính và đồng hồ.</p></div><div class="as-colors"><button type="button" class="as-color" data-as-accent="#2563eb" title="Xanh dương" aria-label="Xanh dương" aria-pressed="false"><span style="background:#2563eb">✓</span></button><button type="button" class="as-color" data-as-accent="#7c3aed" title="Tím" aria-label="Tím" aria-pressed="false"><span style="background:#7c3aed">✓</span></button><button type="button" class="as-color" data-as-accent="#16a34a" title="Xanh lá" aria-label="Xanh lá" aria-pressed="false"><span style="background:#16a34a">✓</span></button><button type="button" class="as-color" data-as-accent="#e11d48" title="Đỏ" aria-label="Đỏ" aria-pressed="false"><span style="background:#e11d48">✓</span></button><button type="button" class="as-color" data-as-accent="#d97706" title="Vàng" aria-label="Vàng" aria-pressed="false"><span style="background:#d97706">✓</span></button><button type="button" class="as-color" data-as-accent="#ea580c" title="Cam" aria-label="Cam" aria-pressed="false"><span style="background:#ea580c">✓</span></button><button type="button" class="as-color" data-as-accent="#0891b2" title="Xanh ngọc" aria-label="Xanh ngọc" aria-pressed="false"><span style="background:#0891b2">✓</span></button><button type="button" class="as-color" data-as-accent="#64748b" title="Xám" aria-label="Xám" aria-pressed="false"><span style="background:#64748b">✓</span></button></div></div><div class="as-row"><div><strong>Giao diện</strong><p>Chọn chế độ hiển thị phù hợp.</p></div><div class="as-choices"><button type="button" data-as-theme="system" aria-pressed="false">Hệ thống</button><button type="button" data-as-theme="light" aria-pressed="false">☀ Sáng</button><button type="button" data-as-theme="dark" aria-pressed="false">☾ Tối</button></div></div></section>
+<section id="asDateTime" class="as-card"><h3>NGÀY GIỜ</h3><div class="as-row"><div><strong>Hiển thị ngày và giờ</strong><p>Thứ, ngày tháng năm và đồng hồ trên thanh quản trị.</p></div><label class="as-switch"><input id="asClockEnabled" type="checkbox" checked> Bật hiển thị</label></div><div class="as-row"><div><strong>Định dạng thời gian</strong><p>Giờ Việt Nam (GMT+7) · 24 giờ · DD/MM/YYYY</p></div><div><div class="admin-vn-clock" role="group" aria-label="Thời gian Việt Nam"><svg class="admin-vn-clock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><time class="admin-vn-date" data-admin-vn-date></time><time class="admin-vn-time" data-admin-vn-time></time></div></div></div></section>
+</div></div><div class="as-footer"><span>Tự động lưu trên trình duyệt.</span><button type="button" data-as-reset>↺ Khôi phục mặc định</button><button type="button" class="as-done" data-as-close>Xong</button></div>
+</dialog>
   </div>
 
   <dialog id="operationsDialog" class="operations-dialog">
@@ -736,6 +807,16 @@
 const tz='Asia/Ho_Chi_Minh',weekday=new Intl.DateTimeFormat('vi-VN',{timeZone:tz,weekday:'long'}),date=new Intl.DateTimeFormat('en-GB',{timeZone:tz,day:'2-digit',month:'2-digit',year:'numeric'}),time=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 function update(){const now=new Date(),day=weekday.format(now),d=date.format(now),t=time.format(now),parts=d.split('/'),label=day.charAt(0).toUpperCase()+day.slice(1)+', '+d;for(const el of dates){if(el.textContent!==label){el.textContent=label;el.dateTime=parts[2]+'-'+parts[1]+'-'+parts[0]}}for(const el of times){if(el.textContent!==t){el.textContent=t;el.dateTime=t}}}
 update();setInterval(update,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)update()});})();
+</script>
+<script id="admin-appearance-script">
+(()=>{const app=document.getElementById('app'),dialog=document.getElementById('adminAppearanceDialog'),account=document.getElementById('accountName');if(!app||!dialog||!account)return;
+const defaults={accent:'#2563eb',theme:'light',clock:true},colors=new Set(["#2563eb","#7c3aed","#16a34a","#e11d48","#d97706","#ea580c","#0891b2","#64748b"]),themes=new Set(['system','light','dark']),media=window.matchMedia('(prefers-color-scheme: dark)');let prefs={...defaults},key='',opener=null;
+function apply(){app.style.setProperty('--as-accent',prefs.accent);app.dataset.asCustomAccent=String(prefs.accent!==defaults.accent);app.dataset.asDark=String(prefs.theme==='dark'||(prefs.theme==='system'&&media.matches));app.dataset.asClock=prefs.clock?'on':'off';dialog.querySelectorAll('[data-as-accent]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.asAccent===prefs.accent)));dialog.querySelectorAll('[data-as-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.asTheme===prefs.theme)));document.getElementById('asClockEnabled').checked=prefs.clock}
+function load(){const name=account.textContent.trim(),next=name?'hld.admin.appearance.v1:'+name:'';if(next===key)return;key=next;prefs={...defaults};if(key){try{const saved=JSON.parse(localStorage.getItem(key)||'{}');if(colors.has(saved.accent))prefs.accent=saved.accent;if(themes.has(saved.theme))prefs.theme=saved.theme;if(typeof saved.clock==='boolean')prefs.clock=saved.clock}catch{}}apply()}
+function save(){if(key)try{localStorage.setItem(key,JSON.stringify(prefs))}catch{}apply()}
+document.querySelectorAll('[data-as-open]').forEach(b=>b.addEventListener('click',e=>{load();apply();opener=e.currentTarget;document.getElementById('mobileAdminAccountMenu')?.classList.add('hidden');if(!dialog.open)dialog.showModal()}));
+dialog.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-as-close')){dialog.close();return}if(b.hasAttribute('data-as-reset')){prefs={...defaults};save();return}if(colors.has(b.dataset.asAccent)){prefs.accent=b.dataset.asAccent;save();return}if(themes.has(b.dataset.asTheme)){prefs.theme=b.dataset.asTheme;save();return}if(b.dataset.asSection)document.getElementById(b.dataset.asSection)?.scrollIntoView({block:'nearest',behavior:'smooth'})});
+dialog.addEventListener('close',()=>{if(opener&&opener.offsetParent!==null)opener.focus();else document.getElementById('mobileAdminAccountBtn')?.focus()});document.getElementById('asClockEnabled').addEventListener('change',e=>{prefs.clock=e.target.checked;save()});new MutationObserver(load).observe(account,{childList:true,subtree:true,characterData:true});new MutationObserver(()=>{if(app.classList.contains('hidden')){if(dialog.open)dialog.close();key='';prefs={...defaults};apply()}else load()}).observe(app,{attributes:true,attributeFilter:['class']});media.addEventListener?.('change',apply);load();apply();})();
 </script>
 </body>
 </html>
