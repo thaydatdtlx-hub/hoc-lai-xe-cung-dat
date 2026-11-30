@@ -386,3 +386,144 @@ html[data-hv-theme="dark"] :is(
 html[data-hv-theme="dark"] .student-topbar .site-color-control__select{
   background:#1c3b5a!important;color:#e7effb!important;border-color:#436586!important;
 }
+
+
+/* Learner portal dark contrast: paired foreground/background values.
+   Scope to the learner portal and screen media; preserve light mode, photos, QR and receipts. */
+@media screen{
+html[data-hv-theme="dark"] body.hv-settings-page{
+  --hvd-bg:#0b1523;--hvd-panel:#142337;--hvd-card:#1b3047;--hvd-card-hover:#223b55;
+  --hvd-border:#3b5168;--hvd-text:#f1f6fc;--hvd-muted:#b4c7da;--hvd-blue:#9bcaff;
+  --hvd-accent:color-mix(in srgb,var(--hs-accent,#2563eb) 42%,#fff);
+  background:var(--hvd-bg)!important;color:var(--hvd-text)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page :is(.student-topbar,.mobile-appbar,.mobile-page-tabs,.mobile-bottom-nav,.professional-sidebar,.contact-footer){
+  background:var(--hvd-panel)!important;background-image:none!important;border-color:var(--hvd-border)!important;color:var(--hvd-text)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page :is(.professional-sidebar-brand,.professional-sidebar-profile,.professional-sidebar-support){
+  border-color:var(--hvd-border)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page :is(.professional-sidebar-profile,.professional-sidebar-support){
+  background:var(--hvd-card)!important;background-image:none!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar :is(strong,a){
+  color:var(--hvd-text)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar small{color:var(--hvd-muted)!important}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar .professional-nav-item{
+  color:var(--hvd-muted)!important;background:transparent!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar .professional-nav-item>span{
+  background:#20354b!important;color:var(--hvd-muted)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar .professional-nav-item:is(.active,:hover,[aria-current="page"]){
+  color:var(--hvd-blue)!important;background:#203e5b!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar .professional-nav-item:is(.active,:hover,[aria-current="page"])>span{
+  background:#245b92!important;color:#fff!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar-support>span{
+  background:#3c3120!important;color:#f2d294!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .professional-sidebar-support a{color:#f2d294!important}
+html[data-hv-theme="dark"] body.hv-settings-page :is(.student-account button,.mobile-account-menu button){
+  background:var(--hvd-card)!important;color:var(--hvd-text)!important;border-color:var(--hvd-border)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page :is(#studentLogoutBtn,.mobile-account-menu button.danger){
+  background:#3f252b!important;color:#ffc2bc!important;border-color:#865458!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .student-account>.system-status{
+  background:#153c34!important;border-color:#346a54!important;color:#b1f1d1!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .student-account>.system-status[data-state="offline"]{
+  background:#3a2b20!important;border-color:#86613b!important;color:#ffdbad!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .hv-clock{
+  background:var(--hvd-card)!important;border-color:var(--hvd-border)!important;color:var(--hvd-text)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .hv-clock :is(svg,[data-hv-clock-time]){
+  color:var(--hvd-accent)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .hv-clock [data-hv-clock-time]{background:#223b55!important;border-color:#476889!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal{
+  color:var(--hvd-text)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.student-hero,.portal-section,.mobile-dashboard-home,.student-account-view-head,.student-account-security,.student-finance-tabs){
+  background:var(--hvd-panel)!important;background-image:none!important;border-color:var(--hvd-border)!important;color:var(--hvd-text)!important;box-shadow:none!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.premium-profile-card,.premium-profile-content,.premium-profile-fact,.premium-profile-action,.student-next-action,.student-roadmap-step,.theory-v2-summary,.theory-v2-metric,.theory-latest-exam,.theory-account-grid article,.tuition-card,.student-attendance-metrics article,.student-attendance-list article,.student-payment-item,.payment-details,.payment-details dl>div,.payment-qr-card,.payment-note,.payment-complete,.booking-action,.booking-request,.booking-empty,.booking-notice,.request-slot-details,.progress-card,.profile-panel dl>div,.upcoming-list article,.no-schedule,.mobile-action-window,.mobile-module-card){
+  background:var(--hvd-card)!important;background-image:none!important;border-color:var(--hvd-border)!important;color:var(--hvd-text)!important;box-shadow:none!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.premium-profile-card,.premium-profile-content){background:var(--hvd-card)!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .premium-profile-bg{opacity:.09!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .premium-profile-motto{color:var(--hvd-muted)!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(h1,h2,h3,strong,dd,.premium-profile-quote,.student-account-view-tags span){
+  color:var(--hvd-text)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(p,small,dt,em,.premium-profile-motto em,.student-account-security>div>span){
+  color:var(--hvd-muted)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.premium-profile-info>p,.section-heading p,.student-priority-head p,.student-account-view-copy>p){
+  color:var(--hvd-accent)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.premium-profile-fact>i,.premium-action-icon,.premium-profile-action>b,.student-next-icon,.student-roadmap-step i,.progress-card>span,.booking-action>span,.tuition-card>span,.theory-v2-ring>div,.theory-latest-exam>span){
+  background:#29445f!important;color:var(--hvd-blue)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.premium-profile-fact.fact-course>i,.theory-v2-metric.is-exam>span){background:#373055!important;color:#d9c7ff!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.premium-profile-fact.fact-license>i,.action-theory .premium-action-icon,.action-theory>b,.student-roadmap-step.done i,.progress-card.done>span,.tuition-card.paid>span,.theory-v2-metric.is-correct>span){
+  background:#1d4c3e!important;color:#b1f3d2!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.action-theory,.student-roadmap-step.done,.progress-card.done){border-color:#396a59!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.action-refresh .premium-action-icon,.action-refresh>b,.student-roadmap-step.warning i,.theory-v2-metric.is-best>span){
+  background:#503c22!important;color:#ffdc9b!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.progress-card.fail>span,.tuition-card.debt>span,.theory-v2-metric.is-wrong>span){
+  background:#4c2d35!important;color:#ffc0bd!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .premium-profile-action:is(.is-locked,[aria-disabled="true"]){
+  opacity:1!important;filter:none!important;background:#223042!important;border-color:#48596a!important;color:#c3cedb!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .premium-profile-action:is(.is-locked,[aria-disabled="true"]) strong{color:#c3cedb!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.premium-profile-action:not(.is-locked):hover,.student-next-action:hover,.booking-action:hover,.progress-card:hover){
+  background:var(--hvd-card-hover)!important;border-color:#6484a6!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.student-priority-head>span,.section-heading>span,.section-heading>a,.theory-account-heading>a,.student-account-view-tags span,.request-status){
+  background:#233d56!important;color:#c5e1ff!important;border-color:#446481!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.student-next-action>b,.booking-action>b,.theory-v2-summary-copy>b,.payment-qr-card>a,.tuition-card a,.booking-request .slot-meta){
+  color:var(--hvd-blue)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .student-finance-tabs button{
+  background:var(--hvd-card)!important;color:var(--hvd-muted)!important;border-color:var(--hvd-border)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .student-finance-tabs button.active{
+  background:#245b92!important;color:#fff!important;border-color:#6b9fca!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .theory-v2-ring{
+  background:conic-gradient(#78baff calc(var(--theory-p)*1%),#304b65 0)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .theory-v2-ring:before{
+  background:var(--hvd-card)!important;box-shadow:inset 0 0 0 9px #233d56!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .theory-v2-metric>i{background:#354d65!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .theory-v2-metric.is-correct>i>b{color:#6de1af!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .theory-v2-metric.is-wrong>i>b{color:#ff9693!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .theory-v2-metric.is-exam>i>b{color:#c4abff!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .theory-v2-metric.is-best>i>b{color:#ffd081!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.section-heading>span.complete,.request-status.approved){background:#1b4738!important;color:#b1f3d2!important;border-color:#396a59!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal :is(.request-status.rejected,.request-status.cancelled){background:#4a2e37!important;color:#ffcbc6!important;border-color:#865458!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .progress-card i{background:#7c93aa!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .progress-card.done i{background:#63d6a5!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .progress-card.doing i{background:#81bfff!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .progress-card.fail i{background:#ff9892!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .qr-frame{background:#fff!important}
+html[data-hv-theme="dark"] body.hv-settings-page #studentPortal .qr-frame img{background:#fff!important;filter:none!important}
+html[data-hv-theme="dark"] body.hv-settings-page #hvSettings .hs-nav>div{color:var(--hvd-accent)!important}
+html[data-hv-theme="dark"] body.hv-settings-page #hvSettings h3{color:var(--hvd-accent)!important}
+html[data-hv-theme="dark"] body.hv-settings-page #hvSettings .hs-choices button[aria-pressed="true"]{border-color:var(--hvd-accent)!important}
+html[data-hv-theme="dark"] body.hv-settings-page .notification-dialog :is(.notification-item,.push-notification-panel,.notification-toolbar){
+  background:var(--hvd-card)!important;color:var(--hvd-text)!important;border-color:var(--hvd-border)!important;
+}
+html[data-hv-theme="dark"] body.hv-settings-page .notification-dialog .notification-item.is-read{opacity:1!important;background:var(--hvd-panel)!important}
+html[data-hv-theme="dark"] body.hv-settings-page .notification-dialog .notification-item a{color:var(--hvd-blue)!important}
+}
