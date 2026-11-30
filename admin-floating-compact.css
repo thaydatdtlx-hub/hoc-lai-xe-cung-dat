@@ -100,7 +100,7 @@
 .student-activity-floating::after { content: "Hoạt động học viên"; }
 .admin-site-floating::after { content: "Cấu hình website"; }
 .admin-tuition-floating::after { content: "Học phí & ưu đãi"; }
-.admin-assistant-launcher::after { content: "Trợ lý Admin"; }
+.admin-assistant-launcher::after { content: "Trợ lý AI"; }
 
 @media (hover: hover) and (pointer: fine) {
   .student-activity-floating:hover::after,

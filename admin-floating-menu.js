@@ -57,12 +57,15 @@ function setOpen(open){
   const{menu,toggle}=buildShell();
   const hasVisibleTools=[...menu.querySelectorAll(TOOL_SELECTOR)].some(button=>!button.hidden);
   const next=Boolean(open&&hasVisibleTools);
-  document.documentElement.classList.toggle("admin-toolbox-open",next);
-  menu.setAttribute("aria-hidden",String(!next));
-  toggle.classList.toggle("is-open",next);
-  toggle.setAttribute("aria-expanded",String(next));
-  toggle.setAttribute("aria-label",next?"Đóng công cụ quản trị":"Mở công cụ quản trị");
-  toggle.querySelector("strong").textContent=next?"Đóng":"Công cụ";
+  // Idempotent writes are essential: the MutationObserver watches class and childList.
+  if(document.documentElement.classList.contains("admin-toolbox-open")!==next)document.documentElement.classList.toggle("admin-toolbox-open",next);
+  if(menu.getAttribute("aria-hidden")!==String(!next))menu.setAttribute("aria-hidden",String(!next));
+  if(toggle.classList.contains("is-open")!==next)toggle.classList.toggle("is-open",next);
+  if(toggle.getAttribute("aria-expanded")!==String(next))toggle.setAttribute("aria-expanded",String(next));
+  const ariaLabel=next?"Đóng công cụ quản trị":"Mở công cụ quản trị";
+  if(toggle.getAttribute("aria-label")!==ariaLabel)toggle.setAttribute("aria-label",ariaLabel);
+  const label=toggle.querySelector("strong"),labelText=next?"Đóng":"Công cụ";
+  if(label&&label.textContent!==labelText)label.textContent=labelText;
 }
 
 function syncTools(){
@@ -76,13 +79,13 @@ function syncTools(){
   const hasTools=[...menu.querySelectorAll(TOOL_SELECTOR)].some(button=>!button.hidden);
   const shouldHideToggle=!hasTools||Boolean(assistantOpen);
   if(toggle.hidden!==shouldHideToggle)toggle.hidden=shouldHideToggle;
-  if(assistantOpen)setOpen(false);
+  if(assistantOpen&&document.documentElement.classList.contains("admin-toolbox-open"))setOpen(false);
 }
 
 function scheduleSync(){
   if(scheduled)return;
   scheduled=true;
-  queueMicrotask(syncTools);
+  requestAnimationFrame(syncTools);
 }
 
 buildShell();

@@ -1,4 +1,5 @@
-import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes} from "./schedule-data.js";
+import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
+import {studentRpc as assistantReadRpc} from "./student-rpc-client.js";
 import {managerNotifications,markNoticesRead,readNoticeIds} from "./account-notifications.js";
 import {installAdminNoticeCenter} from "./notice-v5.js";
 import {analyzeStudentImport,importSummary} from "./import-dedup.js";
@@ -61,8 +62,41 @@ function progressHtml(s){
   return `<div class="progress-list"><span class="progress-chip ${progressTone(s.online_status)}"><b>Online</b><span>${esc(s.online_status||"Chưa hoàn thành")}${onlineDates?`<small>${esc(onlineDates)}</small>`:""}</span></span><span class="progress-chip ${progressTone(s.cabin_status)}"><b>Cabin</b>${esc(s.cabin_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.dat_status)}"><b>DAT</b>${esc(s.dat_status||"Chưa thực hiện")}</span><span class="progress-chip ${progressTone(s.graduation_status)}"><b>Tốt nghiệp</b>${esc(s.graduation_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.exam_status)}"><b>Sát hạch</b>${esc(s.exam_status||"Chưa thi sát hạch")}</span></div>`;
 }
 
+let assistantStudentsReady=false,assistantScheduleCache=null,assistantSchedulePending=null,assistantPaymentCache=null;
+async function refreshAssistantSchedule(){
+  if(!token||me?.role!=="admin"||me?.force_change_password)return false;
+  if(assistantScheduleCache&&Date.now()-assistantScheduleCache.fetchedAt<30000)return true;
+  if(assistantSchedulePending)return assistantSchedulePending;
+  const activeToken=token,read=(fn,extra={})=>assistantReadRpc(fn,{p_token:activeToken,...extra},{proxyTimeoutMs:6500,directTimeoutMs:4500});
+  const task=Promise.allSettled([
+    read("app_list_training_sessions",{p_student_id:null}),
+    read("app_list_exam_schedule_attempts",{p_student_id:null}),
+    read("app_list_training_slots",{p_session_type:null}),
+    read("app_list_training_requests",{p_student_id:null})
+  ]).then(results=>{
+    if(token!==activeToken||me?.role!=="admin")return false;
+    const values=results.map(result=>result.status==="fulfilled"&&Array.isArray(result.value)?result.value:null);
+    assistantScheduleCache={sessions:values[0],exams:values[1],slots:values[2],requests:values[3],fetchedAt:Date.now()};
+    return true;
+  }).finally(()=>{if(assistantSchedulePending===task)assistantSchedulePending=null});
+  assistantSchedulePending=task;return task;
+}
 function publishAdminAssistantContext(){
   if(me?.role!=="admin")return;
+  // Keep the launcher available on touch devices without preparing all student data at startup.
+  window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__=async({schedule=false,finance=false}={})=>{
+    if(!token||me?.role!=="admin"||me?.force_change_password)return;
+    const activeToken=token,tasks=[];
+    if(schedule)tasks.push(refreshAssistantSchedule());
+    if(finance)tasks.push(assistantReadRpc("app_list_student_payments",{p_token:activeToken,p_student_id:null},{proxyTimeoutMs:6500,directTimeoutMs:4500}).then(rows=>{
+      if(token===activeToken&&me?.role==="admin")assistantPaymentCache=Array.isArray(rows)?rows:null;
+    }).catch(()=>{if(token===activeToken)assistantPaymentCache=null}));
+    await Promise.allSettled(tasks);
+  };
+  window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__=(metadataOnly=false)=>{
+    if(!token||me?.role!=="admin"||me?.force_change_password)return null;
+    if(metadataOnly)return {role:"admin"};
+    if(!assistantStudentsReady)return {role:"admin",students:null};
   const theoryByStudent=new Map(theoryProgress.map(item=>[String(item.student_id),item]));
   const warningsByStudent=new Map();
   for(const warning of earlyWarnings){
@@ -76,18 +110,20 @@ function publishAdminAssistantContext(){
     const attendance=attendanceSummary(records);
     const account=studentAccounts.find(item=>String(item.student_id)===String(student.id));
     const schedule=parseScheduleFromNotes(student.notes||"")||{dates:{},locations:{}};
-    const upcoming=Object.entries(schedule.dates||{}).map(([type,date])=>({type,date,location:schedule.locations?.[type]||""})).filter(item=>{const time=new Date(item.date).valueOf();return Number.isFinite(time)&&time>=now}).sort((a,b)=>new Date(a.date)-new Date(b.date));
+    const scheduleEntries=Object.entries(schedule.dates||{}).filter(([type])=>SCHEDULE_FIELDS.some(f=>f.key===type)&&(!isMotorcycleLicense(student.license_class)||type==="exam")).map(([type,date])=>({type,date,location:schedule.locations?.[type]||""})).filter(item=>Number.isFinite(new Date(item.date).valueOf()));
+    const upcoming=scheduleEntries.filter(item=>new Date(item.date).valueOf()>=now).sort((a,b)=>new Date(a.date)-new Date(b.date));
     return{
       id:String(student.id),name:student.name||"Chưa có tên",studentCode:student.student_code||"",phone:student.phone||"",cccd:student.cccd||"",course:student.course||"",licenseClass:student.license_class||"",address:student.address||"",profileStatus:student.profile_status||"",onlineStatus:student.online_status||"",cabinStatus:student.cabin_status||"",datStatus:student.dat_status||"",graduationStatus:student.graduation_status||"",examStatus:student.exam_status||"",tuitionTotal:Number(student.tuition_total)||0,paid:Number(student.paid)||0,debt:Math.max(0,(Number(student.tuition_total)||0)-(Number(student.paid)||0)),account:account?{username:account.username||"",active:Boolean(account.active)}:null,
       theory:{answered:Number(theory.answered_count)||0,correct:Number(theory.correct_count)||0,exams:Number(theory.exam_count)||0,passedExams:Number(theory.passed_exam_count)||0,bestScore:Number(theory.best_score)||0,bestTotal:Number(theory.best_total)||0,lastActivity:theory.last_activity||theory.latest_exam?.submitted_at||""},
       attendance:{sessions:attendance.sessions||0,present:attendance.present||0,absent:attendance.absent||0,excused:attendance.excused||0,actualMinutes:attendance.actualMinutes||0,rate:attendance.rate||0},
-      warnings:warningsByStudent.get(String(student.id))||[],upcoming
+      warnings:warningsByStudent.get(String(student.id))||[],upcoming,scheduleEntries
     };
   });
-  window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__=()=>({role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))});
+  return {role:"admin",adminName:me.username||"Admin",updatedAt:new Date().toISOString(),students:rows,scope:$("ownerFilter")?.value?"Học viên theo bộ lọc nhân viên":"Toàn bộ hồ sơ đang hiển thị",scheduleData:assistantScheduleCache,readiness:{payments:paymentsReady,attendance:attendanceReady,theory:theoryProgressReady},payments:Array.isArray(assistantPaymentCache)?assistantPaymentCache.filter(item=>!item.voided_at).map(item=>({date:item.payment_date,amount:Number(item.amount)||0,studentId:String(item.student_id)})):null,warnings:earlyWarnings.map(item=>({id:item.id,studentId:String(item.student_id),studentName:item.student_name,studentCode:item.student_code,type:item.type,severity:item.severity,title:item.title,detail:item.detail}))};
+  };
   window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__=(action,studentId="")=>{
-    if(me?.role!=="admin")return false;
-    if(action==="warnings"){$("warningViewAll")?.click();return true}
+    if(!token||me?.role!=="admin"||me?.force_change_password)return false;
+    if(action==="warnings"){const button=$("warningViewAll");if(!button||button.classList.contains("hidden"))return false;button.click();return true}
     if(action==="schedule"){location.href="/lich-dao-tao.html";return true}
     const student=students.find(item=>String(item.id)===String(studentId));if(!student)return false;
     if(action==="profile")openStudent(student);
@@ -96,6 +132,14 @@ function publishAdminAssistantContext(){
     else if(action==="attendance")openAttendance(student);
     else return false;
     return true;
+  };
+  window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__=async draft=>{
+    if(!token||me?.role!=="admin"||me?.force_change_password||!draft||!assistantNoticeCenter?.prepare)return false;
+    const current=new Map(students.map(s=>[String(s.id),s]));
+    if(!Array.isArray(draft.ids)||!draft.ids.length||draft.ids.some(id=>!current.has(String(id))))return false;
+    if(draft.kind==="passed"&&draft.ids.some(id=>!isExamPassed(current.get(String(id)).exam_status)))return false;
+    if(draft.kind==="fee"&&draft.ids.some(id=>Number(current.get(String(id)).tuition_total||0)<=Number(current.get(String(id)).paid||0)))return false;
+    return assistantNoticeCenter.prepare(draft);
   };
   window.dispatchEvent(new CustomEvent("thaydat:admin-context"));
 }
@@ -130,7 +174,7 @@ async function boot(){
     if(me.force_change_password)openForcedPassword();
   }catch(err){clearAuth();showLogin();if(err?.message)$("loginError").textContent=err.message}
 }
-function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind=""}
+function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";assistantStudentsReady=false;assistantScheduleCache=null;assistantSchedulePending=null;assistantPaymentCache=null;delete window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__;delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;delete window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
 function saveAuth(remember){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}const store=remember?localStorage:sessionStorage;store.setItem("hv_token",token);store.setItem("hv_auth_kind",authKind)}
 function releaseAuthFirstPaint(){document.documentElement.classList.remove("auth-restoring")}
 function showLogin(){
@@ -152,6 +196,7 @@ function showApp(){
   document.querySelectorAll(".admin-only").forEach(x=>x.classList.toggle("hidden",me.role!=="admin"));
   $("ownerFilter").classList.toggle("hidden",me.role!=="admin");
   $("studentOwnerWrap").classList.toggle("hidden",me.role!=="admin");
+  publishAdminAssistantContext();
 }
 function nextPaint(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))}
 
@@ -212,6 +257,7 @@ $("logoutBtn").onclick=async()=>{busy(true);try{await window.hvDisablePhonePush?
 async function loadStudents(){
   try{
     students=await rpc("app_list_students",{p_token:token,p_owner_id:me.role==="admin"?($("ownerFilter").value||null):null})||[];
+    assistantStudentsReady=Array.isArray(students);
     await nextPaint();
     try{trainingRequests=await rpc("app_list_training_requests",{p_token:token,p_student_id:null})||[]}
     catch(error){if(!/app_list_training_requests|schema cache|PGRST202/i.test(error?.message||""))throw error;trainingRequests=[]}
@@ -494,9 +540,6 @@ function renderStudents({searchOnly=false}={}){
   $("studentListTitle").textContent=labels[statFilter][0];$("studentListNote").textContent=labels[statFilter][1];
   document.querySelectorAll("[data-stat-filter]").forEach(card=>{const active=card.dataset.statFilter===statFilter;card.classList.toggle("active",active);card.setAttribute("aria-pressed",String(active))});
   if(!searchOnly)safeRender("renderAccountNotifications",renderAccountNotifications);
-  if(!searchOnly&&!matchMedia("(pointer: coarse)").matches){
-    setTimeout(()=>safeRender("publishAdminAssistantContext",publishAdminAssistantContext),0);
-  }
 }
 function warningIcon(type){return{attendance:"✓",theory:"600",finance:"₫",profile:"▤",schedule:"▣",training:"◷"}[type]||"!"}
 function warningTypeLabel(type){return{attendance:"Chuyên cần",theory:"Lý thuyết",finance:"Học phí",profile:"Hồ sơ",schedule:"Lịch thi",training:"Giờ đào tạo"}[type]||"Cảnh báo"}
@@ -560,7 +603,7 @@ $("markNotificationsRead").onclick=async()=>{
     renderAccountNotifications();toast("Đã đánh dấu tất cả thông báo là đã đọc");
   }catch(error){toast(errText(error))}
 };
-installAdminNoticeCenter({rpc,getToken:()=>token,getMe:()=>me,toast});
+const assistantNoticeCenter=installAdminNoticeCenter({rpc,getToken:()=>token,getMe:()=>me,toast});
 $("notificationSearch").oninput=renderAccountNotifications;
 document.querySelectorAll("[data-notification-filter]").forEach(button=>button.onclick=()=>{notificationFilter=button.dataset.notificationFilter;renderAccountNotifications()});
 async function loadNotificationTargets(){
@@ -636,6 +679,7 @@ function renderPaymentLedger(){
   setPaymentFormState(selected);
 }
 async function loadPaymentHistory(studentId=null){
+  assistantPaymentCache=null;
   if(!paymentsReady)return renderPaymentLedger();
   paymentHistory=await rpc("app_list_student_payments",{p_token:token,p_student_id:studentId||null})||[];
   renderPaymentLedger();
