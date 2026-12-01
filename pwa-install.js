@@ -1,4 +1,5 @@
 import "./overlay-safety.css";
+import "./pwa-release-update.js";
 
 const isStudentPortal=()=>location.pathname==="/hoc-vien.html";
 const isRegistrationLanding=()=>location.pathname==="/dang-ky-hoc-lai-xe.html"||(location.pathname==="/"&&Boolean(document.getElementById("registrationForm")));
@@ -62,32 +63,16 @@ if(document.getElementById("app")){
 
 const DISMISS_KEY="thay_dat_pwa_install_dismissed";
 const DISMISS_DAYS=7;
-const PUBLIC_MARKETING_PATHS=new Set(["/dang-ky-hoc-lai-xe.html","/600-cau-hoi.html","/bo-tuc-tay-lai.html","/chinh-sach-bao-mat.html"]);
-const SW_REFRESH_KEY="hoclaixecungdat_sw_refresh_v52";
 let deferredInstallPrompt=null;
 let installBanner=null;
 
 function isStandalone(){return window.matchMedia("(display-mode: standalone)").matches||window.navigator.standalone===true}
 function isIos(){return /iphone|ipad|ipod/i.test(navigator.userAgent)}
 function isPublicLanding(){return location.pathname==="/dang-ky-hoc-lai-xe.html"||(location.pathname==="/"&&Boolean(document.getElementById("registrationForm")))}
-function isPublicMarketingPage(){return PUBLIC_MARKETING_PATHS.has(location.pathname)||isPublicLanding()}
 function shouldOfferInstall(){return !isPublicLanding()}
 function recentlyDismissed(){const value=Number(localStorage.getItem(DISMISS_KEY)||0);return value&&Date.now()-value<DISMISS_DAYS*86400000}
 function removeInstallBanner(){installBanner?.remove();installBanner=null}
 function dismissInstallBanner(){localStorage.setItem(DISMISS_KEY,String(Date.now()));removeInstallBanner()}
-
-async function clearPublicPwaState(){
-  try{
-    const registrations=await navigator.serviceWorker.getRegistrations();
-    await Promise.all(registrations.map(registration=>registration.unregister()));
-  }catch{}
-  try{
-    if("caches" in window){
-      const keys=await caches.keys();
-      await Promise.all(keys.filter(name=>name.startsWith("thay-dat-pwa-")||name.startsWith("hoclaixecungdat-pwa-")).map(name=>caches.delete(name)));
-    }
-  }catch{}
-}
 
 function showLaunchScreen(){
   if(!isStandalone()||sessionStorage.getItem("hoclaixecungdat_pwa_launched"))return;
@@ -111,31 +96,6 @@ function showInstallBanner(mode){
   });
 }
 
-function activateWaitingWorker(registration){
-  registration.waiting?.postMessage({type:"SKIP_WAITING"});
-  registration.addEventListener("updatefound",()=>{
-    const worker=registration.installing;
-    if(!worker)return;
-    worker.addEventListener("statechange",()=>{
-      if(worker.state==="installed"&&navigator.serviceWorker.controller)worker.postMessage({type:"SKIP_WAITING"});
-    });
-  });
-}
-
-if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){
-  navigator.serviceWorker.addEventListener("controllerchange",()=>{
-    if(sessionStorage.getItem(SW_REFRESH_KEY))return;
-    sessionStorage.setItem(SW_REFRESH_KEY,"1");
-    location.reload();
-  });
-  window.addEventListener("load",()=>{
-    if(isPublicMarketingPage()){void clearPublicPwaState();return}
-    navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"}).then(registration=>{
-      activateWaitingWorker(registration);
-      return registration.update();
-    }).catch(()=>{});
-  },{once:true});
-}
 showLaunchScreen();
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstallPrompt=event;if(shouldOfferInstall())showInstallBanner("native")});
 window.addEventListener("appinstalled",()=>{localStorage.removeItem(DISMISS_KEY);removeInstallBanner()});

@@ -18,7 +18,7 @@ for(const token of ["self.addEventListener(\"install\"","self.addEventListener(\
   if(!sw.includes(token))throw new Error(`Service Worker thiếu: ${token}`);
 }
 
-const installer=await readFile(new URL("pwa-install.js",root),"utf8");
+const installer=(await readFile(new URL("pwa-install.js",root),"utf8"))+(await readFile(new URL("pwa-release-update.js",root),"utf8"));
 for(const token of ["serviceWorker.register","beforeinstallprompt","appinstalled","navigator.standalone","Thêm vào MH chính","showLaunchScreen"]){
   if(!installer.includes(token))throw new Error(`Luồng cài ứng dụng thiếu: ${token}`);
 }

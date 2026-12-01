@@ -1,0 +1,14 @@
+import {readFileSync} from "node:fs";
+import {strict as assert} from "node:assert";
+import {execFileSync} from "node:child_process";
+const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+const updater=read("pwa-release-update.js"),installer=read("pwa-install.js"),sw=read("public/sw.js"),schedule=read("lich-dao-tao.html");
+execFileSync(process.execPath,["--check",new URL("../pwa-release-update.js",import.meta.url).pathname],{stdio:"pipe"});
+for(const key of ["pageshow","visibilitychange","online","controllerchange","getRegistration","registration=reg","reg.update()","updateViaCache","CHECK_INTERVAL"])assert(updater.includes(key),"Missing refresh mechanism: "+key);
+assert(!/localStorage\.(?:clear|removeItem)|sessionStorage\.(?:clear|removeItem)|\.unregister\(/.test(updater),"Refresh must preserve browser authentication and push subscriptions");
+assert(updater.includes('button.addEventListener("click",()=>location.reload())'),"Refresh must be explicitly initiated by the user");
+assert(installer.includes('import "./pwa-release-update.js"')&&!installer.includes(".unregister("),"Installer must not unregister a shared worker");
+assert(schedule.includes('/pwa-release-update.js')&&!schedule.includes(".unregister("),"Schedule must not unregister a shared worker");
+assert(sw.includes('url.pathname==="/site.webmanifest"')&&sw.includes('url.pathname.startsWith("/api/")'),"Manifest fresh and API never served from offline cache");
+const m=JSON.parse(read("public/site.webmanifest"));assert.equal(m.id,"/");assert.equal(m.start_url,"/?login=1");assert.equal(m.name,"HỌC LÁI XE CÙNG ĐẠT");
+console.log("PASS: PWA update on resume, no forced page reload, existing login and push state preserved, manifest refreshed.");
