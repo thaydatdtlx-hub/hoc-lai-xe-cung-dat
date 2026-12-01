@@ -1,5 +1,14 @@
 import "./overlay-safety.css";
-import "./pwa-release-update.js";
+import {startPwaReleaseUpdates} from "./pwa-release-update.js";
+
+// Retain the existing installer refresh contract, with a user-confirmed reload.
+const SW_REFRESH_KEY="hoclaixecungdat_sw_refresh_v52";
+startPwaReleaseUpdates({
+  refreshKey:SW_REFRESH_KEY,
+  controllerEvent:"controllerchange",
+  updateRegistration:registration=>registration.update(),
+  activateWorker:worker=>worker?.postMessage({type:"SKIP_WAITING"})
+});
 
 const isStudentPortal=()=>location.pathname==="/hoc-vien.html";
 const isRegistrationLanding=()=>location.pathname==="/dang-ky-hoc-lai-xe.html"||(location.pathname==="/"&&Boolean(document.getElementById("registrationForm")));
