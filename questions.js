@@ -1,3 +1,5 @@
+import {createExamOutbox,newExamId} from "./exam-outbox.js";
+import {studentRpc as examSubmissionRpc} from "./student-rpc-client.js";
 import{EXAMS,MOTORCYCLE_QUESTION_IDS,MOTORCYCLE_CRITICAL_IDS,buildExamPool}from"./exam-config.js";
 import"./ai-chat.js";
 
@@ -23,6 +25,8 @@ const motorcyclePage=location.pathname==="/250-cau-hoi.html";
 const defaultExamClass=["A1","A","B","C1"].includes(urlClass)?urlClass:(motorcyclePage?"A1":"B");
 let activeExamKey=authKind==="student"?null:defaultExamClass,storageKey=DEFAULT_STORAGE_KEY,remoteStudent=null,remoteSyncEnabled=false,remoteSyncTimer=null,remoteSyncing=false;
 let progress=readProgress(storageKey);
+let examOutbox=null,examOutboxAccount=null;
+const signedLearner=Boolean(token)&&["student","public_theory"].includes(authKind);
 
 function readProgress(key=storageKey){
   try{
@@ -51,6 +55,8 @@ async function rpc(fn,body={}){
 }
 function setSyncStatus(state,message){
   const badge=$("theoryAccountStatus");if(!badge)return;
+  const pending=examOutbox?.pending().length||0;
+  if(pending&&state==="synced"){state="error";message=pending+" bài thi chờ đồng bộ";}
   badge.className=`theory-sync-status ${state}`;
   badge.textContent=message;
 }
@@ -181,7 +187,17 @@ async function initStudentSync(){
       location.replace(destination.pathname+destination.search+destination.hash);
       return;
     }
+    const verifiedAccount=String(me.id||"");
+    if(!examOutbox||examOutboxAccount!==verifiedAccount){
+      examOutbox=createExamOutbox({storage:localStorage,accountId:verifiedAccount,send:row=>examSubmissionRpc(
+        isPublic?"app_public_theory_save_exam_attempt_v2":"app_student_save_exam_attempt_v2",
+        {p_token:token,p_license_class:row.examKey,p_score:row.correct,p_total:row.total,
+          p_critical_correct:row.criticalCorrect,p_elapsed_seconds:row.elapsed,p_attempt_id:row.id,
+          p_account_id:row.accountId,p_client_completed_at:row.date})});
+      examOutboxAccount=verifiedAccount;
+    }
     remoteSyncEnabled=true;
+    void syncPendingExams();
     $("studentPortalLink").textContent=isPublic?`${remoteStudent.account_name||me.full_name||"Người học"} · Đăng xuất`:`${remoteStudent.student_name||"Học viên"} · Tài khoản`;
     if(isPublic){
       $("studentPortalLink").href="#";
@@ -312,18 +328,47 @@ function chooseAnswer(answer){const question=currentQuestion();if(!question)retu
 function goToQuestion(index){if(!pool.length)return;currentIndex=Math.max(0,Math.min(pool.length-1,index));renderQuestion();window.scrollTo({top:Math.max(0,$("studyWorkspace").offsetTop-80),behavior:"smooth"})}
 function toggleBookmark(){const question=currentQuestion();if(!question)return;if(bookmarked(question.id))progress.bookmarks=progress.bookmarks.filter(id=>id!==question.id);else progress.bookmarks.push(question.id);saveProgress();renderQuestion();toast(bookmarked(question.id)?"Đã đánh dấu câu hỏi":"Đã bỏ đánh dấu")}
 function renderPalette(){$("questionPalette").innerHTML=pool.map((question,index)=>{const selected=currentMode==="exam"||currentMode==="exam-review"?examAnswers.has(question.id):Boolean(learnedAnswer(question.id)),incorrect=currentMode==="exam-review"&&examAnswers.get(question.id)!==question.answer;return `<button type="button" data-palette-index="${index}" class="${selected?"answered":""} ${index===currentIndex?"current":""} ${bookmarked(question.id)?"flagged":""} ${incorrect?"incorrect":""}">${question.id}</button>`}).join("");document.querySelectorAll("[data-palette-index]").forEach(button=>button.onclick=()=>{goToQuestion(Number(button.dataset.paletteIndex));closeDialog($("paletteDialog"))})}
-function openExamIntro(){if(authKind==="student"&&!activeExamKey)return toast("Hồ sơ chưa có Hạng GPLX hợp lệ.");renderExamIntro();$("examReadyCheck").checked=false;$("startExamBtn").disabled=true;$("examIntroDialog").showModal()}
+function openExamIntro(){if(signedLearner&&(!remoteSyncEnabled||!examOutbox))return toast("Chưa xác nhận tài khoản. Vui lòng kết nối mạng và mở lại trang trước khi thi.");if(authKind==="student"&&!activeExamKey)return toast("Hồ sơ chưa có Hạng GPLX hợp lệ.");renderExamIntro();$("examReadyCheck").checked=false;$("startExamBtn").disabled=true;$("examIntroDialog").showModal()}
 function renderExamIntro(){
   const exam=EXAMS[activeExamKey];if(!exam)return;
   $("examDialogTitle").textContent=`Giấy phép lái xe hạng ${exam.label}`;$("examDialogVehicle").textContent=exam.vehicle;$("examQuestionCount").textContent=exam.count;$("examMinutes").textContent=`${exam.minutes}'`;$("examPassScore").textContent=exam.pass;$("examDescription").textContent=`Đề được chọn ngẫu nhiên từ ${exam.questionIds?"nhóm 250 câu dành cho mô tô":"bộ 600 câu chính thức"}. Bài thi không đạt nếu trả lời sai câu điểm liệt, kể cả khi đủ điểm.`;
   document.querySelectorAll("[data-exam-class]").forEach(button=>{const selected=button.dataset.examClass===activeExamKey;button.classList.toggle("active",selected);button.setAttribute("aria-pressed",selected?"true":"false")});
 }
 function beginExam(){
+  if(signedLearner&&(!remoteSyncEnabled||!examOutbox))return toast("Chưa xác nhận tài khoản để lưu bài thi.");
   closeDialog($("examIntroDialog"));const exam=EXAMS[activeExamKey];if(!exam)return toast("Không xác định được hạng thi từ hồ sơ.");examPool=buildExamPool(questions,activeExamKey,shuffle);pool=examPool;examAnswers=new Map();examResult=null;examStartedAt=Date.now();currentMode="exam";currentIndex=0;$("workspaceKicker").textContent=`THI THỬ HẠNG ${exam.label}`;$("workspaceTitle").textContent=`${exam.count} câu · đạt từ ${exam.pass} điểm`;$("studySidebar").classList.add("hidden");$("examTimer").classList.remove("hidden");$("finishExamBtn").classList.remove("hidden");showWorkspace();updateExamTimer();clearInterval(examTimer);examTimer=setInterval(updateExamTimer,1000);renderQuestion();
 }
 function updateExamTimer(){const exam=EXAMS[activeExamKey];if(!exam)return;const elapsed=Math.floor((Date.now()-examStartedAt)/1000),remaining=Math.max(0,exam.minutes*60-elapsed),minutes=Math.floor(remaining/60),seconds=remaining%60;$("examTimer").textContent=`${String(minutes).padStart(2,"0")}:${String(seconds).padStart(2,"0")}`;$("examTimer").classList.toggle("warning",remaining<=60);if(remaining===0)finishExam(true)}
-async function saveRemoteExamAttempt(result){if(!remoteSyncEnabled)return;try{await rpc(authKind==="public_theory"?"app_public_theory_save_exam_attempt":"app_student_save_exam_attempt",{p_token:token,p_license_class:result.examKey,p_score:result.correct,p_total:EXAMS[result.examKey].count,p_critical_correct:result.criticalCorrect,p_elapsed_seconds:result.elapsed});setSyncStatus("synced",`Đã lưu bài thi · ${remoteStudent?.student_name||remoteStudent?.account_name||"Người học"}`)}catch(error){setSyncStatus("error","Bài thi chưa đồng bộ");toast(error?.message||"Không thể lưu kết quả thi vào tài khoản.")}}
-function finishExam(auto=false){if(currentMode!=="exam"||examResult)return;const unanswered=pool.length-examAnswers.size;if(!auto&&!confirm(unanswered?`Bạn còn ${unanswered} câu chưa trả lời. Vẫn nộp bài?`:"Bạn muốn nộp bài và xem kết quả?"))return;clearInterval(examTimer);const exam=EXAMS[activeExamKey],correct=pool.filter(question=>examAnswers.get(question.id)===question.answer).length,criticalQuestion=pool.find(question=>question.examCritical),criticalCorrect=Boolean(criticalQuestion)&&examAnswers.get(criticalQuestion.id)===criticalQuestion.answer,elapsed=Math.min(exam.minutes*60,Math.floor((Date.now()-examStartedAt)/1000)),passed=correct>=exam.pass&&criticalCorrect;examResult={correct,wrong:pool.length-correct,criticalCorrect,elapsed,passed,examKey:activeExamKey};progress.exams.unshift({date:new Date().toISOString(),licenseClass:activeExamKey,score:correct,total:exam.count,passed,criticalCorrect,elapsed});progress.exams=progress.exams.slice(0,20);saveProgress();void saveRemoteExamAttempt(examResult);showExamResult()}
+function updateExamSyncStatus(){
+  const status=$("resultSyncStatus"),retry=$("retryExamSyncBtn");
+  if(!status||!retry)return;
+  const result=examResult;
+  if(!result){status.textContent="";retry.hidden=true;return;}
+  if(!signedLearner){status.textContent="Chỉ lưu trên thiết bị. Đăng nhập trước khi thi để gửi kết quả cho Admin.";retry.hidden=true;return;}
+  if(!result.id||!examOutbox){status.textContent="Chưa lưu được bài thi vào tài khoản.";retry.hidden=true;return;}
+  const pending=examOutbox.has(result.id);
+  status.textContent=pending?(result.durable?"Đã lưu trên thiết bị · Chờ đồng bộ với hệ thống.":"Chưa lưu bền vững trên thiết bị · Không đóng trang cho tới khi đồng bộ thành công."):"Đã lưu bài thi trên hệ thống.";
+  retry.hidden=!pending;
+}
+async function syncPendingExams(){
+  if(!remoteSyncEnabled||!examOutbox)return;
+  if(!examOutbox.pending().length){updateExamSyncStatus();return;}
+  if(navigator.onLine===false){setSyncStatus("error",examOutbox.pending().length+" bài thi chờ có mạng");updateExamSyncStatus();return;}
+  const outcome=await examOutbox.flush();
+  updateExamSyncStatus();
+  if(outcome.pending)setSyncStatus("error",outcome.pending+" bài thi chờ đồng bộ");
+  else setSyncStatus("synced",outcome.sent?"Đã lưu bài thi lên hệ thống":"Đã đồng bộ");
+}
+function saveRemoteExamAttempt(result){
+  if(!signedLearner||!remoteSyncEnabled||!examOutbox)return;
+  try{
+    result.id=newExamId();result.total=EXAMS[result.examKey].count;result.date=new Date().toISOString();
+    result.durable=examOutbox.enqueue(result);
+    setSyncStatus("error",examOutbox.pending().length+" bài thi chờ đồng bộ");
+    void syncPendingExams();
+  }catch(error){result.id=null;toast("Chưa lưu được bài thi. Vui lòng giữ trang và kiểm tra kết nối.");}
+}
+function finishExam(auto=false){if(currentMode!=="exam"||examResult)return;const unanswered=pool.length-examAnswers.size;if(!auto&&!confirm(unanswered?`Bạn còn ${unanswered} câu chưa trả lời. Vẫn nộp bài?`:"Bạn muốn nộp bài và xem kết quả?"))return;clearInterval(examTimer);const exam=EXAMS[activeExamKey],correct=pool.filter(question=>examAnswers.get(question.id)===question.answer).length,criticalQuestion=pool.find(question=>question.examCritical),criticalCorrect=Boolean(criticalQuestion)&&examAnswers.get(criticalQuestion.id)===criticalQuestion.answer,elapsed=Math.min(exam.minutes*60,Math.floor((Date.now()-examStartedAt)/1000)),passed=correct>=exam.pass&&criticalCorrect;examResult={correct,wrong:pool.length-correct,criticalCorrect,elapsed,passed,examKey:activeExamKey};progress.exams.unshift({date:new Date().toISOString(),licenseClass:activeExamKey,score:correct,total:exam.count,passed,criticalCorrect,elapsed});saveRemoteExamAttempt(examResult);saveProgress();showExamResult();updateExamSyncStatus()}
 function showExamResult(){const result=examResult,exam=EXAMS[result.examKey],rate=Math.round(result.correct/exam.count*100);$("resultKicker").textContent=`KẾT QUẢ THI THỬ HẠNG ${exam.label}`;$("resultIcon").textContent=result.passed?"✓":"×";$("resultIcon").classList.toggle("fail",!result.passed);$("resultTitle").textContent=result.passed?"Bạn đã đạt!":"Bạn chưa đạt";$("resultSummary").textContent=!result.criticalCorrect?"Bạn đã trả lời sai câu điểm liệt. Hãy xem lại bài trước khi thi đề tiếp theo.":result.passed?"Kết quả rất tốt. Hãy duy trì luyện tập để giữ phong độ.":`Bạn cần đúng ít nhất ${exam.pass}/${exam.count} câu để đạt.`;$("resultScore").textContent=`${result.correct}/${exam.count}`;$("resultRate").textContent=`${rate}% chính xác`;$("resultCorrect").textContent=result.correct;$("resultWrong").textContent=result.wrong;$("resultTime").textContent=`${Math.floor(result.elapsed/60)}:${String(result.elapsed%60).padStart(2,"0")}`;$("examResultDialog").showModal()}
 function reviewExam(){closeDialog($("examResultDialog"));currentMode="exam-review";currentIndex=0;const exam=EXAMS[examResult.examKey];$("workspaceKicker").textContent=`XEM LẠI BÀI THI HẠNG ${exam.label}`;$("workspaceTitle").textContent=`Kết quả ${examResult.correct}/${exam.count}`;$("examTimer").classList.add("hidden");$("finishExamBtn").classList.add("hidden");renderQuestion()}
 
@@ -345,9 +390,14 @@ document.querySelectorAll("[data-study-license]").forEach(button=>button.onclick
   history.replaceState(null,"",url.pathname+url.search+url.hash);
 });
 $("startExamBtn").onclick=beginExam;$("finishExamBtn").onclick=()=>finishExam(false);$("reviewExamBtn").onclick=reviewExam;$("retryExamBtn").onclick=()=>{closeDialog($("examResultDialog"));openExamIntro()};
-$("resetProgressBtn").onclick=()=>{const message=remoteSyncEnabled?"Làm mới tiến độ học và câu đã đánh dấu của tài khoản này? Lịch sử thi đã gửi cho Admin vẫn được giữ lại.":"Xóa toàn bộ tiến độ học, câu đã đánh dấu và lịch sử thi thử trên thiết bị này?";if(!confirm(message))return;progress={answers:{},bookmarks:[],lastId:1,exams:[]};saveProgress();renderHome();toast("Đã làm mới tiến độ học")};
+$("resetProgressBtn").onclick=()=>{const message=remoteSyncEnabled?"Làm mới tiến độ học và câu đã đánh dấu của tài khoản này? Lịch sử thi đã gửi cho Admin vẫn được giữ lại.":"Xóa toàn bộ tiến độ học, câu đã đánh dấu và lịch sử thi thử trên thiết bị này?";if(!confirm(message))return;progress={answers:{},bookmarks:[],lastId:1,exams:signedLearner?progress.exams:[]};saveProgress();renderHome();toast("Đã làm mới tiến độ học")};
 document.addEventListener("keydown",event=>{if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||document.querySelector("dialog[open]"))return;if($("studyWorkspace").classList.contains("hidden"))return;if(event.key==="ArrowLeft")goToQuestion(currentIndex-1);if(event.key==="ArrowRight")goToQuestion(currentIndex+1);if(/^[1-4]$/.test(event.key)){const option=currentQuestion()?.options.find(item=>item.n===Number(event.key));if(option)chooseAnswer(option.n)}});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void flushRemoteProgress(true)});
+$("retryExamSyncBtn")?.addEventListener("click",()=>void syncPendingExams());
+window.addEventListener("online",()=>{if(remoteSyncEnabled)void syncPendingExams();else if(signedLearner)void ensureStudentSync();});
+window.addEventListener("pageshow",()=>void syncPendingExams());
+window.addEventListener("storage",event=>{if(event.key?.startsWith("hv_exam_outbox_v1:"+examOutboxAccount+":"))updateExamSyncStatus();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")void flushRemoteProgress(true);else void syncPendingExams();});
+setInterval(()=>{if(document.visibilityState==="visible")void syncPendingExams();},45000);
 let studentSyncPromise=null;
 function ensureStudentSync(){
   if(!studentSyncPromise)studentSyncPromise=initStudentSync().finally(()=>{studentSyncPromise=null});

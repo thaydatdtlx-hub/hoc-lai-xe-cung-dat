@@ -1,3 +1,4 @@
+import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
 import {studentRpc as assistantReadRpc} from "./student-rpc-client.js";
 import {managerNotifications,markNoticesRead,readNoticeIds} from "./account-notifications.js";
@@ -1024,36 +1025,68 @@ $("publicTheoryAccountList").onclick=async event=>{
   }catch(error){$("publicTheoryAccountError").textContent=errText(error)}
   finally{button.disabled=false}
 };
+let theoryDetailRequest=0;
 async function openTheoryDetail(student){
   if(me?.role!=="admin"||!student)return;
-  if(!theoryProgressReady){
-    toast("Cần chạy file CAP-NHAT-TIEN-DO-600-CAU.sql trong Supabase trước.");
-    return;
-  }
+  if(!theoryProgressReady){toast("Chưa tải được tiến độ học viên. Vui lòng thử lại.");return;}
+  const request=++theoryDetailRequest;
+  const dialog=$("theoryProgressDialog"),bankTotal=isMotorcycleLicense(student.license_class)?250:600;
+  $("theoryDetailKicker").textContent="LÝ THUYẾT "+bankTotal+" CÂU";
   $("theoryDetailTitle").textContent=`Tiến độ của ${student.name}`;
   $("theoryDetailMeta").textContent=`${student.student_code||"Chưa có mã"} · ${student.license_class||"Chưa có hạng"}`;
   $("theoryDetailError").textContent="";
   $("theoryDetailMetrics").innerHTML='<div class="theory-detail-loading">Đang tải tiến độ và lịch sử thi…</div>';
+  $("theoryExamSummary").innerHTML="";
+  $("theoryHistoryCaption").textContent="Đang tải toàn bộ lịch sử…";
   $("theoryExamHistory").innerHTML="";
-  $("theoryProgressDialog").showModal();
+  $("theoryHistoryPager").hidden=true;
+  $("theoryHistoryPrev").onclick=null;
+  $("theoryHistoryNext").onclick=null;
+  if(!dialog.open)dialog.showModal();
   try{
     const detail=await rpc("app_admin_get_theory_detail",{p_token:token,p_student_id:student.id});
+    if(request!==theoryDetailRequest||!dialog.open)return;
     const answered=Number(detail.answered_count)||0,correct=Number(detail.correct_count)||0,wrong=Number(detail.wrong_count)||0;
     const accuracy=answered?Math.round(correct/answered*100):0,attempts=Array.isArray(detail.attempts)?detail.attempts:[];
+    const summary=summarizeExamHistory(attempts);
     $("theoryDetailMetrics").innerHTML=`
-      <article><small>Đã học</small><strong>${answered}/600</strong><span>${Math.round(answered/600*100)}% bộ câu hỏi</span></article>
+      <article><small>Đã học</small><strong>${answered}/${bankTotal}</strong><span>${answered>bankTotal?"Có dữ liệu học từ bộ câu hỏi cũ":Math.round(answered/bankTotal*100)+"% bộ câu hỏi"}</span></article>
       <article><small>Trả lời đúng</small><strong>${correct}</strong><span>${accuracy}% trong số đã học</span></article>
       <article><small>Cần ôn lại</small><strong>${wrong}</strong><span>${Number(detail.bookmarks_count)||0} câu đánh dấu</span></article>
-      <article><small>Lần hoạt động cuối</small><strong class="date-value">${esc(dateTime(detail.last_activity))}</strong><span>Câu gần nhất: ${Number(detail.last_question_id)||1}</span></article>`;
-    $("theoryExamHistory").innerHTML=attempts.length?attempts.map(attempt=>`
-      <tr>
-        <td><strong>Hạng ${esc(attempt.license_class)}</strong><span>${esc(dateTime(attempt.submitted_at))}</span></td>
-        <td><b>${Number(attempt.score)||0}/${Number(attempt.total)||0}</b></td>
-        <td><span class="exam-attempt-state ${attempt.passed?"passed":"failed"}">${attempt.passed?"Đạt":"Chưa đạt"}</span>${attempt.critical_correct?"":"<small>Sai câu điểm liệt</small>"}</td>
-        <td>${theoryDuration(attempt.elapsed_seconds)}</td>
-      </tr>`).join(""):'<tr><td colspan="4"><div class="theory-history-empty">Học viên chưa nộp bài thi thử nào.</div></td></tr>';
+      <article><small>Lần hoạt động cuối</small><strong class="date-value">${esc(dateTime(detail.last_activity))}</strong><span>Mã câu gần nhất: ${Number(detail.last_question_id)||1}</span></article>`;
+    $("theoryExamSummary").innerHTML=`
+      <article><small>Tổng bài thi</small><strong>${summary.total}</strong></article>
+      <article><small>Đạt</small><strong class="history-passed">${summary.passed}</strong></article>
+      <article><small>Chưa đạt</small><strong class="history-failed">${summary.failed}</strong></article>
+      <article><small>Điểm cao nhất</small><strong>${summary.best?Number(summary.best.score)+"/"+Number(summary.best.total):"—"}</strong></article>`;
+    $("theoryHistoryCaption").textContent=`Toàn bộ ${summary.total} bài thi đã lưu`+(summary.recovered?` · ${summary.recovered} bài khôi phục từ thông báo`:"");
+    let page=1;
+    function renderPage(){
+      if(request!==theoryDetailRequest)return;
+      const p=examHistoryPage(attempts,page,20);page=p.current;
+      $("theoryExamHistory").innerHTML=p.rows.length?p.rows.map(attempt=>{
+        const recovered=attempt.recovered_from_notification===true;
+        const completed=attempt.client_completed_at;
+        const delayed=completed&&Math.abs(Date.parse(completed)-Date.parse(attempt.submitted_at))>=60000;
+        return `<tr>
+          <td><strong>Hạng ${esc(attempt.license_class)}</strong><span>${esc(dateTime(attempt.submitted_at))}</span>${recovered?'<small class="history-recovered">Khôi phục từ thông báo</small>':""}${delayed?`<small class="history-recovered">Thi trên thiết bị: ${esc(dateTime(completed))}</small>`:""}</td>
+          <td><b>${Number(attempt.score)||0}/${Number(attempt.total)||0}</b></td>
+          <td><span class="exam-attempt-state ${attempt.passed?"passed":"failed"}">${attempt.passed?"Đạt":"Chưa đạt"}</span>${attempt.critical_correct?"":"<small>Sai câu điểm liệt</small>"}</td>
+          <td>${attempt.elapsed_seconds==null?"Không có dữ liệu":esc(theoryDuration(attempt.elapsed_seconds))}</td></tr>`;
+      }).join(""):'<tr><td colspan="4"><div class="theory-history-empty">Chưa có bài thi thử được lưu trên hệ thống.</div></td></tr>';
+      $("theoryHistoryPager").hidden=p.total===0;
+      $("theoryHistoryPage").textContent=`${p.first}–${p.last}/${p.total} · Trang ${p.current}/${p.pages}`;
+      $("theoryHistoryPrev").disabled=p.current===1;
+      $("theoryHistoryNext").disabled=p.current===p.pages;
+      const wrap=$("theoryExamHistory").closest(".theory-history-wrap");if(wrap)wrap.scrollTop=0;
+    }
+    $("theoryHistoryPrev").onclick=()=>{page--;renderPage()};
+    $("theoryHistoryNext").onclick=()=>{page++;renderPage()};
+    renderPage();
   }catch(error){
+    if(request!==theoryDetailRequest)return;
     $("theoryDetailMetrics").innerHTML="";
+    $("theoryHistoryCaption").textContent="Không tải được lịch sử thi.";
     $("theoryDetailError").textContent=errText(error);
   }
 }

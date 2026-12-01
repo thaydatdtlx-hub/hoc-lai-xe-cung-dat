@@ -162,6 +162,22 @@
 }
 </style>
 
+<style id="exam-history-full-style">
+#theoryProgressDialog .theory-exam-summary{grid-template-columns:repeat(4,minmax(0,1fr));margin:8px 0 12px;max-height:none;overflow:visible}
+#theoryProgressDialog .theory-exam-summary article{min-width:0;padding:12px}
+#theoryProgressDialog .theory-exam-summary strong{font-size:22px;overflow-wrap:anywhere}
+#theoryProgressDialog .theory-exam-summary .history-passed{color:#087e57}
+#theoryProgressDialog .theory-exam-summary .history-failed{color:#b63e30}
+#theoryProgressDialog .history-recovered{color:#60788d;font-weight:500}
+#theoryProgressDialog .theory-history-pager{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:9px;margin:10px 0;font-size:12px}
+#theoryProgressDialog .theory-history-pager[hidden]{display:none!important}
+#theoryProgressDialog .theory-history-pager button{min-height:36px;padding:7px 12px}
+#theoryProgressDialog .theory-history-pager button:disabled{opacity:.5;cursor:default}
+html[data-hv-theme="dark"] #theoryProgressDialog .history-passed{color:#6ee7b7!important}
+html[data-hv-theme="dark"] #theoryProgressDialog .history-failed{color:#fda4af!important}
+html[data-hv-theme="dark"] #theoryProgressDialog .history-recovered{color:#b6c9dd!important}
+@media(max-width:640px){#theoryProgressDialog .theory-exam-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#theoryProgressDialog .theory-exam-summary strong{font-size:18px}#theoryProgressDialog .theory-history-wrap{max-height:45vh}}
+</style>
 </head>
 <body class="login-v20-active">
   <div id="login" class="login-page login-v20" data-vip-version="15-professional">
@@ -647,17 +663,19 @@
 
   <dialog id="theoryProgressDialog" class="theory-progress-dialog">
     <div class="dialog-head">
-      <div><p class="dialog-kicker">LÝ THUYẾT 600 CÂU</p><h2 id="theoryDetailTitle">Tiến độ học viên</h2><span id="theoryDetailMeta" class="sub"></span></div>
+      <div><p id="theoryDetailKicker" class="dialog-kicker">LÝ THUYẾT</p><h2 id="theoryDetailTitle">Tiến độ học viên</h2><span id="theoryDetailMeta" class="sub"></span></div>
       <button type="button" class="close" aria-label="Đóng">×</button>
     </div>
     <div id="theoryDetailMetrics" class="theory-detail-metrics"></div>
-    <div class="theory-history-head"><div><strong>Lịch sử thi thử</strong><small>Tối đa 50 bài gần nhất</small></div></div>
+    <div class="theory-history-head"><div><strong>Lịch sử thi thử</strong><small id="theoryHistoryCaption" aria-live="polite"></small></div></div>
+    <div id="theoryExamSummary" class="theory-detail-metrics theory-exam-summary"></div>
     <div class="theory-history-wrap">
       <table class="theory-history-table">
         <thead><tr><th>Bài thi</th><th>Điểm</th><th>Kết quả</th><th>Thời gian</th></tr></thead>
         <tbody id="theoryExamHistory"></tbody>
       </table>
     </div>
+    <nav id="theoryHistoryPager" class="theory-history-pager" aria-label="Phân trang lịch sử thi" hidden><button id="theoryHistoryPrev" type="button">‹ Trước</button><span id="theoryHistoryPage" aria-live="polite"></span><button id="theoryHistoryNext" type="button">Sau ›</button></nav>
     <p id="theoryDetailError" class="error" role="alert"></p>
     <div class="actions"><button type="button" class="close">Đóng</button></div>
   </dialog>

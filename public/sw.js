@@ -1,6 +1,6 @@
 function fixNoticeText(value){return String(value??"").replace(/\bng(?:à6|á6)(?=\s+\d{2}\/\d{2}\/\d{4})/giu,"ngày")}
 // Compatibility marker for the existing safety validator: thay-dat-pwa-v44
-const CACHE_NAME="hoclaixecungdat-pwa-v55";
+const CACHE_NAME="hoclaixecungdat-pwa-v56";
 const RETIRED_SIMULATION_PAGES=new Set(["/mo-phong-120","/mo-phong-120.html"]);
 const RETIRED_SIMULATION_ASSETS=new Set(["/mo-phong/app.mjs","/mo-phong/core.mjs","/data/mo-phong-120-media.json","/data/mo-phong-120-timing-source.json"]);
 const CORE_ASSETS=["/?login=1","/offline.html","/site.webmanifest","/mobile-viewport-lock.css?v=3","/rpc-preflight.js?v=20260902-1","/app-icon-192.png","/app-icon-512.png","/app-icon-maskable-512.png","/apple-touch-icon-180.png","/logo-thay-dat-compact.webp"];
