@@ -98,7 +98,7 @@ export function studentNotifications(student,trainingSlots=[]){
     category:"general",
     tone:"blue",
     icon:"🚘",
-    title:"Giới thiệu chương trình học lái xe Thầy Đạt",
+    title:"Giới thiệu chương trình học lái xe HỌC LÁI XE CÙNG ĐẠT",
     body:"Thông tin khóa học B số tự động, B số sàn và C1 đã được tổng hợp đầy đủ. Anh/chị có thể xem hoặc chia sẻ cho người thân đang có nhu cầu.",
     href:"/dang-ky-hoc-lai-xe.html",
     action:"Xem chương trình đào tạo"

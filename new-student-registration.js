@@ -104,7 +104,7 @@ form.addEventListener("submit",async event=>{
   event.preventDefault();
   error.textContent="";
   if(!form.reportValidity())return;
-  if(!$("consent").checked){error.textContent="Vui lòng đồng ý để Thầy Đạt liên hệ tư vấn.";return}
+  if(!$("consent").checked){error.textContent="Vui lòng đồng ý để HỌC LÁI XE CÙNG ĐẠT liên hệ tư vấn.";return}
 
   submit.disabled=true;
   submit.querySelector("span").textContent="Đang gửi đăng ký…";

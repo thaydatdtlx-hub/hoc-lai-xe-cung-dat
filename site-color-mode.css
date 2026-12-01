@@ -599,3 +599,11 @@ html[data-hv-theme="dark"] body:has(#questionsMain) #examIntroDialog .exam-class
 html[data-hv-theme="dark"] body:has(#questionsMain) #examIntroDialog .exam-rule-grid article.danger{background:#4a2d36!important;color:#ffe0dd!important;border-color:#dd8a87!important}
 html[data-hv-theme="dark"] body:has(#questionsMain) :is(#examIntroDialog,#examResultDialog) .dialog-actions button.primary:not(:disabled){background:#245b92!important;color:#fff!important;border-color:#85bdf0!important}
 }
+
+/* Full brand name: keep it legible at narrow screen widths in either mode. */
+.mobile-app-brand>span,.schedule-brand>div,.quiz-brand>div,.student-brand>div,.refresh-brand>span,.site-mobile-drawer__brand>span{min-width:0}
+.mobile-app-brand strong,.schedule-brand strong,.quiz-brand strong,.student-brand strong,.refresh-brand strong,.site-mobile-drawer__brand strong{white-space:normal;overflow-wrap:normal;line-height:1.22}
+@media(max-width:600px){
+ .mobile-app-brand strong,.schedule-brand strong,.student-brand strong,.refresh-brand strong{font-size:clamp(10px,2.65vw,13px);letter-spacing:.01em}
+ .contact-footer__brand strong,.login-v20-mobile-brand strong{text-wrap:balance;text-align:center;white-space:normal}
+}

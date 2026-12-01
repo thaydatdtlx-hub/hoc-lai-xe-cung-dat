@@ -1538,8 +1538,8 @@ $("exportBtn").onclick=async()=>{
     summarySheet.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};
     summarySheet.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF155FAF"}};
     for(const r of [4,5,6])summarySheet.getCell(`B${r}`).numFmt="#,##0 [$₫-vi-VN]";
-    wb.creator="Hệ thống quản lý học viên Thầy Đạt";
-    wb.title="DATA học viên Thầy Đạt";
+    wb.creator="Hệ thống quản lý học viên HỌC LÁI XE CÙNG ĐẠT";
+    wb.title="DATA học viên HỌC LÁI XE CÙNG ĐẠT";
     wb.subject="Dữ liệu quản lý học viên lái xe";
     wb.created=new Date();
     const file=await buildExcelFile(wb,`DATA-hoc-vien-${excelDate()}.xlsx`);
@@ -1617,7 +1617,7 @@ $("excelPreviewDialog").addEventListener("cancel",e=>{e.preventDefault();closeEx
 $("excelShareBtn").onclick=async()=>{
   if(!excelPreviewFile)return;
   if(navigator.share&&navigator.canShare?.({files:[excelPreviewFile]})){
-    try{await navigator.share({files:[excelPreviewFile],title:"DATA học viên Thầy Đạt"});toast("Đã mở tùy chọn chia sẻ / lưu file");return}
+    try{await navigator.share({files:[excelPreviewFile],title:"DATA học viên HỌC LÁI XE CÙNG ĐẠT"});toast("Đã mở tùy chọn chia sẻ / lưu file");return}
     catch(error){if(error?.name==="AbortError")return}
   }
   $("excelDownloadBtn").click();toast("Đã lưu file .xlsx vào thiết bị");

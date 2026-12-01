@@ -14,7 +14,7 @@ if(faqSection){
     ["LỊCH HỌC","Có thể sắp xếp lịch học linh hoạt không?","Có thể sắp xếp ca học theo lịch giáo viên và xe tập lái. Tuy nhiên, học viên vẫn phải hoàn thành đủ nội dung, thời lượng, quãng đường và dữ liệu đào tạo theo hạng đăng ký."],
     ["DAT · CABIN","DAT và cabin có ý nghĩa gì?","DAT là nội dung thực hành có ghi nhận dữ liệu quãng đường và thời gian học. Cabin điện tử là nội dung đào tạo đối với hạng áp dụng; cabin đào tạo không phải là bài thi mô phỏng. Từ ngày 01/07/2026, sát hạch B và C1 không còn phần thi mô phỏng trên máy tính."],
     ["SÁT HẠCH","Nếu không đạt một phần sát hạch thì xử lý thế nào?","Học viên đăng ký dự sát hạch lại nội dung chưa đạt theo lịch và thủ tục hiện hành. Đơn vị tiếp nhận cần thông báo rõ thời gian, hồ sơ và khoản phí liên quan trước khi đăng ký."],
-    ["THEO DÕI","Theo dõi lịch học, DAT, cabin và lịch thi ở đâu?","Sau khi được cấp tài khoản, học viên đăng nhập hệ thống Thầy Đạt để xem các mốc đào tạo, lịch học, thông báo DAT, cabin, thi tốt nghiệp, sát hạch và tình trạng học phí."]
+    ["THEO DÕI","Theo dõi lịch học, DAT, cabin và lịch thi ở đâu?","Sau khi được cấp tài khoản, học viên đăng nhập hệ thống HỌC LÁI XE CÙNG ĐẠT để xem các mốc đào tạo, lịch học, thông báo DAT, cabin, thi tốt nghiệp, sát hạch và tình trạng học phí."]
   ];
 
   faqSection.innerHTML=`

@@ -221,7 +221,7 @@ form.addEventListener("submit",async event=>{
     (saHinh?$("refreshSaHinhLessons"):$("refreshDrivingGoals")).scrollIntoView({behavior:"smooth",block:"center"});
     return;
   }
-  if(!$("refreshConsent").checked){error.textContent="Vui lòng xác nhận đồng ý để Thầy Đạt liên hệ tư vấn.";return}
+  if(!$("refreshConsent").checked){error.textContent="Vui lòng xác nhận đồng ý để HỌC LÁI XE CÙNG ĐẠT liên hệ tư vấn.";return}
 
   button.disabled=true;
   button.querySelector("span").textContent="Đang gửi đăng ký…";

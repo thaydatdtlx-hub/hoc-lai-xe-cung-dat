@@ -12,7 +12,7 @@ const pageSuggestions=()=>{
   if(location.pathname.includes("600-cau-hoi"))return["Giải thích câu này dễ hiểu","Mẹo ghi nhớ đáp án","Tra cứu câu 1"];
   if(location.pathname.includes("lich-dao-tao"))return["Cách xem ca học của tôi?","DAT là gì?","Tôi muốn đổi lịch học"];
   if(location.pathname.includes("hoc-vien"))return["Lịch học Cabin","Lịch chạy DAT","Lịch thi tốt nghiệp","Lịch thi sát hạch","Tra cứu học phí của tôi","Lịch học sắp tới của tôi"];
-  return["Hướng dẫn học 600 câu","Cách tạo tài khoản học","Liên hệ Thầy Đạt"];
+  return["Hướng dẫn học 600 câu","Cách tạo tài khoản học","Liên hệ HỌC LÁI XE CÙNG ĐẠT"];
 };
 
 function normalize(value){
@@ -123,7 +123,7 @@ function tuitionAnswer(){
     `• Đã đóng: ${paid||"Đang cập nhật"}`,
     `• Còn lại: ${debt||"Đang cập nhật"}`,
     `• Trạng thái: ${status||note||"Đang cập nhật"}`,
-    "Số liệu được cập nhật sau khi Thầy Đạt đối soát thanh toán."
+    "Số liệu được cập nhật sau khi HỌC LÁI XE CÙNG ĐẠT đối soát thanh toán."
   ].join("\n");
 }
 async function faqAnswer(query){
@@ -137,17 +137,17 @@ async function faqAnswer(query){
   if(/dang ky.*dat|dat.*dang ky/.test(value))return"Vào Cổng học viên → mục “Thực hành theo nhu cầu” → chọn “Đăng ký thực hành DAT” → chọn khung giờ còn chỗ → gửi yêu cầu. Ca chỉ có hiệu lực sau khi Admin duyệt và gửi thông báo.";
   if(/dat la gi|thuc hanh dat|hoc dat/.test(value))return"DAT là nội dung thực hành có thiết bị giám sát thời gian và quãng đường học lái trên xe. Học viên cần học đúng ca được xếp, mang giấy tờ theo hướng dẫn và thực hiện đủ nội dung của giáo viên. Muốn đăng ký, vào Cổng học viên → Thực hành theo nhu cầu → Đăng ký thực hành DAT.";
   if(/lich.*sap toi|ca hoc cua toi|xem.*lich|lich hoc/.test(value))return scheduleAnswer();
-  if(/doi lich|huy lich|khong hoc duoc/.test(value))return"Bạn hãy mở ca học trong “Lịch đào tạo”, sau đó liên hệ Thầy Đạt để xin điều chỉnh. Không tự xem yêu cầu là đã đổi lịch cho đến khi có thông báo xác nhận của Admin.";
+  if(/doi lich|huy lich|khong hoc duoc/.test(value))return"Bạn hãy mở ca học trong “Lịch đào tạo”, sau đó liên hệ HỌC LÁI XE CÙNG ĐẠT để xin điều chỉnh. Không tự xem yêu cầu là đã đổi lịch cho đến khi có thông báo xác nhận của Admin.";
   if(/tien do|da hoc bao nhieu|ket qua hoc/.test(value))return progressAnswer();
   if(/diem liet/.test(value))return"Câu điểm liệt là câu bắt buộc không được trả lời sai trong bài thi thử. Bạn có thể chọn riêng mục “Câu điểm liệt” trong trang 600 câu để luyện tập.";
   if(/thi thu|hang a1|hang a\b|hang b\b|hang c1/.test(value))return"Vào trang 600 câu → chọn “Thi thử theo hạng” → chọn A1, A, B hoặc C1. Hệ thống chấm điểm, báo câu sai và kiểm tra câu điểm liệt.";
   if(/600 cau|ly thuyet|hoc cau hoi/.test(value))return"Bạn vào mục “Học lý thuyết” để học theo 6 chương, luyện câu sai, câu đã đánh dấu và câu điểm liệt. Có thể gõ “Tra cứu câu 123” để xem nhanh đáp án một câu cụ thể.";
   if(/tao tai khoan|dang ky tai khoan/.test(value))return"Tại trang đăng nhập, bấm “Tạo tài khoản học 600 câu”, nhập họ tên, số điện thoại, tên đăng nhập và mật khẩu. Tài khoản bên ngoài chỉ truy cập phần học lý thuyết.";
-  if(/mat khau|khong dang nhap|quen.*khau/.test(value))return"Nếu đã đăng nhập, chọn “Đổi mật khẩu”. Nếu quên mật khẩu hoặc không đăng nhập được, liên hệ Thầy Đạt qua Zalo để được đặt lại tài khoản.";
+  if(/mat khau|khong dang nhap|quen.*khau/.test(value))return"Nếu đã đăng nhập, chọn “Đổi mật khẩu”. Nếu quên mật khẩu hoặc không đăng nhập được, liên hệ HỌC LÁI XE CÙNG ĐẠT qua Zalo để được đặt lại tài khoản.";
   if(/hoc phi|da dong bao nhieu|con no bao nhieu|con thieu bao nhieu|dong tien|thanh toan|qr/.test(value))return tuitionAnswer();
-  if(/lien he|zalo|so dien thoai|thay dat/.test(value))return"Liên hệ Thầy Đạt qua Zalo: 0984 811 037. Khi cần hỗ trợ tài khoản, hãy gửi họ tên và tên đăng nhập; không gửi mật khẩu hoặc mã OTP.";
+  if(/lien he|zalo|so dien thoai|thay dat/.test(value))return"Liên hệ HỌC LÁI XE CÙNG ĐẠT qua Zalo: 0984 811 037. Khi cần hỗ trợ tài khoản, hãy gửi họ tên và tên đăng nhập; không gửi mật khẩu hoặc mã OTP.";
   if(/ca hoc rieng/.test(value))return"“Tạo ca học riêng” là chức năng của Admin để xếp trực tiếp một buổi học cho một học viên. Khi lưu, ca sẽ xuất hiện trong lịch và thông báo của học viên.";
-  return"Tôi chưa nhận ra nội dung này. Anh/chị có thể hỏi theo mẫu: “Tra cứu câu 125”, “DAT là gì?”, “Lịch học sắp tới” hoặc “Cách thi thử”. Nếu cần hỗ trợ riêng, liên hệ Zalo Thầy Đạt: 0984 811 037.";
+  return"Tôi chưa nhận ra nội dung này. Anh/chị có thể hỏi theo mẫu: “Tra cứu câu 125”, “DAT là gì?”, “Lịch học sắp tới” hoặc “Cách thi thử”. Nếu cần hỗ trợ riêng, liên hệ Zalo HỌC LÁI XE CÙNG ĐẠT: 0984 811 037.";
 }
 async function localReply(query){
   const value=normalize(query),shown=currentQuestion();
@@ -183,7 +183,7 @@ function buildChat(){
     <div class="ai-chat-messages" aria-live="polite"></div>
     <div class="ai-chat-suggestions"></div>
     <form class="ai-chat-form"><textarea rows="1" maxlength="500" placeholder="Hỏi về 600 câu, lịch học, DAT…" aria-label="Nội dung câu hỏi"></textarea><button class="ai-chat-send" type="submit" aria-label="Gửi câu hỏi">↑</button></form>
-    <p class="ai-chat-note">Thông tin lịch chính thức theo thông báo của Thầy Đạt.</p>`;
+    <p class="ai-chat-note">Thông tin lịch chính thức theo thông báo của HỌC LÁI XE CÙNG ĐẠT.</p>`;
   document.body.append(launcher,panel);
 
   const messagesEl=panel.querySelector(".ai-chat-messages"),suggestionsEl=panel.querySelector(".ai-chat-suggestions"),form=panel.querySelector("form"),input=panel.querySelector("textarea"),send=panel.querySelector(".ai-chat-send");
