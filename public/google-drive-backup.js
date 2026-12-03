@@ -11,7 +11,7 @@ async function load(){try{
  const x=await call("status");
  if(!x.configured){status.textContent="Chưa kích hoạt trên môi trường này";return}
  if(x.connected){status.textContent="Đã liên kết: "+x.connection.email;folder.href="https://drive.google.com/drive/folders/"+encodeURIComponent(x.connection.root_id);folder.hidden=false;return}
- status.textContent="Chưa liên kết";form.hidden=false;
+ status.textContent="Chưa liên kết";$("email").value=x.allowedEmail||"";form.hidden=false;
  }catch(e){status.textContent="Chưa thể xác minh";message.textContent=e.message}}
 form.addEventListener("submit",async e=>{e.preventDefault();button.disabled=true;try{const x=await call("connect",{email:$("email").value});const u=new URL(x.url);if(u.origin!=="https://accounts.google.com")throw Error("Địa chỉ xác thực không hợp lệ");location.assign(u.href)}catch(e){message.textContent=e.message;button.disabled=false}});
 load();

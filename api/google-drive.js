@@ -4,8 +4,9 @@ const DB="https://pkzxkvcncipfszeukpwu.supabase.co";
 const PUBLIC_KEY="sb_publishable_rrQ2fAG7ZpIKizN3-tss1w_4xPxq3Vo";
 const SCOPE="https://www.googleapis.com/auth/drive.file", COOKIE="__Host-hv-drive-state", TABLE="app_drive_backup_connection";
 const cid=()=>process.env.GOOGLE_CLIENT_ID||"", secret=()=>process.env.GOOGLE_CLIENT_SECRET||"", dbkey=()=>process.env.SUPABASE_SECRET_KEY||"";
-const ready=()=>Boolean(cid()&&secret()&&dbkey());
-const production=req=>req.headers.host==="www.hoclaixecungdat.com";
+const allowedEmail=()=>String(process.env.GOOGLE_DRIVE_ACCOUNT_EMAIL||"").trim().toLowerCase();
+const ready=()=>Boolean(cid()&&secret()&&dbkey()&&allowedEmail());
+const production=req=>process.env.VERCEL_ENV==="production"&&req.headers.host==="www.hoclaixecungdat.com";
 const protect=res=>{res.setHeader("Cache-Control","no-store, private");res.setHeader("Referrer-Policy","no-referrer")};
 const reply=(res,status,data)=>{protect(res);return res.status(status).json(data)};
 const key=()=>createHash("sha256").update("hv-drive-v1:"+secret()).digest();
@@ -52,7 +53,7 @@ async function folder(access,label,tag,parent){
 function redirect(res,result){protect(res);res.setHeader("Location",SITE+"/google-drive-backup.html?result="+result);return res.status(303).end()}
 export async function callbackHandler(req,res){
  protect(res);res.setHeader("Set-Cookie",cookie("",0));
- if(req.method!=="GET"||!production(req)||!ready())return redirect(res,"unavailable");
+ if(req.method!=="GET"||!production(req)||!ready())return reply(res,403,{ok:false});
  try{
  const s=open(readCookie(req),"oauth-state"),q=req.query||{};
  if(q.error||typeof q.code!=="string"||typeof q.state!=="string"||!same(s.state,q.state)||Date.now()>s.expires||!await admin(s.token))return redirect(res,"denied");
@@ -61,7 +62,7 @@ export async function callbackHandler(req,res){
  if(!a.refresh_token||!a.access_token||!String(a.scope||"").split(" ").includes(SCOPE))return redirect(res,"denied");
  const user=await drive(a.access_token,"about?fields=user(emailAddress)");
  const email=String(user?.user?.emailAddress||"").toLowerCase();
- if(!email||email!==s.email)return redirect(res,"wrong-account");
+ if(!email||email!==s.email||email!==allowedEmail())return redirect(res,"wrong-account");
  const refreshed=await exchange({grant_type:"refresh_token",refresh_token:a.refresh_token});
  if(!refreshed.access_token)throw Error("refresh failed");
  const root=await folder(refreshed.access_token,"HỌC LÁI XE CÙNG ĐẠT - SAO LƯU TỰ ĐỘNG","root-v1");
@@ -81,11 +82,12 @@ export default async function handler(req,res){
  if(req.headers.origin!==SITE)return reply(res,403,{ok:false});
  try{
  const saved=await existing();
- if(b.action==="status")return reply(res,200,{ok:true,configured:true,connected:!!saved,connection:saved,backupActive:false,retentionDays:365});
+ if(b.action==="status")return reply(res,200,{ok:true,configured:true,connected:!!saved,connection:saved,allowedEmail:allowedEmail(),backupActive:false,retentionDays:365});
  if(b.action!=="connect")return reply(res,400,{ok:false});
  if(saved)return reply(res,409,{ok:false,message:"Đã liên kết, không ghi đè kết nối."});
  const email=String(b.email||"").trim().toLowerCase();
  if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return reply(res,400,{ok:false,message:"Nhập đúng email Google Drive."});
+ if(email!==allowedEmail())return reply(res,403,{ok:false,message:"Tài khoản Google Drive không được phép liên kết."});
  const state=randomBytes(32).toString("base64url"),verifier=randomBytes(48).toString("base64url");
  const challenge=createHash("sha256").update(verifier).digest("base64url");
  res.setHeader("Set-Cookie",cookie(seal({state,verifier,email,token:b.token,expires:Date.now()+600000},"oauth-state"),600));
