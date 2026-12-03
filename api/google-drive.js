@@ -3,7 +3,7 @@ const SITE="https://www.hoclaixecungdat.com", CALLBACK=SITE+"/api/google-drive/c
 const DB="https://pkzxkvcncipfszeukpwu.supabase.co";
 const PUBLIC_KEY="sb_publishable_rrQ2fAG7ZpIKizN3-tss1w_4xPxq3Vo";
 const SCOPE="https://www.googleapis.com/auth/drive.file", COOKIE="__Host-hv-drive-state", TABLE="app_drive_backup_connection";
-const cid=()=>process.env.GOOGLE_CLIENT_ID||"", secret=()=>process.env.GOOGLE_CLIENT_SECRET||"", dbkey=()=>process.env.SUPABASE_SECRET_KEY||"";
+const cid=()=>process.env.GOOGLE_CLIENT_ID||"", secret=()=>process.env.GOOGLE_CLIENT_SECRET||"", dbkey=()=>String(process.env.GOOGLE_DRIVE_SUPABASE_SECRET_KEY||"").trim();
 const allowedEmail=()=>String(process.env.GOOGLE_DRIVE_ACCOUNT_EMAIL||"").trim().toLowerCase();
 const ready=()=>Boolean(cid()&&secret()&&dbkey()&&allowedEmail());
 const production=req=>process.env.VERCEL_ENV==="production"&&req.headers.host==="www.hoclaixecungdat.com";
@@ -25,7 +25,7 @@ function cookie(v,age){return COOKIE+"="+v+"; Path=/; Secure; HttpOnly; SameSite
 function readCookie(req){return String(req.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(COOKIE+"="))?.slice(COOKIE.length+1)||""}
 async function request(url,opts={}){
  const r=await fetch(url,{...opts,signal:AbortSignal.timeout(12000)});
- if(!r.ok)throw Error("upstream "+r.status);
+ if(!r.ok){const e=new Error("upstream "+r.status);e.upstreamStatus=r.status;throw e;}
  return r.status===204?null:await r.json();
 }
 async function admin(token){
@@ -78,7 +78,8 @@ export default async function handler(req,res){
  if(req.method!=="POST")return reply(res,405,{ok:false});
  let b;try{b=typeof req.body==="string"?JSON.parse(req.body):req.body||{}}catch{return reply(res,400,{ok:false})}
  if(!await admin(b.token))return reply(res,403,{ok:false,message:"Chỉ quản trị viên được sử dụng chức năng này."});
- if(!ready()||!production(req))return reply(res,200,{ok:true,configured:false,connected:false});
+ if(!production(req))return reply(res,200,{ok:true,configured:false,connected:false});
+ if(!ready())return reply(res,200,{ok:true,configured:false,connected:false,message:!dbkey()?"Chưa cấu hình khóa Supabase riêng cho sao lưu Google Drive.":"Chưa hoàn tất cấu hình máy chủ."});
  if(req.headers.origin!==SITE)return reply(res,403,{ok:false});
  try{
  const saved=await existing();
@@ -93,5 +94,5 @@ export default async function handler(req,res){
  res.setHeader("Set-Cookie",cookie(seal({state,verifier,email,token:b.token,expires:Date.now()+600000},"oauth-state"),600));
  const params=new URLSearchParams({client_id:cid(),redirect_uri:CALLBACK,response_type:"code",scope:SCOPE,access_type:"offline",prompt:"consent select_account",login_hint:email,state,code_challenge:challenge,code_challenge_method:"S256"});
  return reply(res,200,{ok:true,url:"https://accounts.google.com/o/oauth2/v2/auth?"+params});
- }catch{return reply(res,503,{ok:false,message:"Chưa hoàn tất cấu hình lưu trữ bảo mật hoặc dịch vụ đang gián đoạn."})}
+ }catch(e){const status=Number(e?.upstreamStatus)||0;console.warn("[google-drive] storage unavailable",{status});return reply(res,503,{ok:false,message:status===401?"Khóa Supabase dành cho sao lưu không hợp lệ. Kiểm tra cấu hình máy chủ.":"Chưa hoàn tất cấu hình lưu trữ bảo mật hoặc dịch vụ đang gián đoạn."})}
 }

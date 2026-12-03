@@ -9,7 +9,7 @@ const labels={connected:"Đã nhận quyền Google Drive.",denied:"Chưa cấp 
 if(result){message.textContent=labels[result]||"";history.replaceState(null,"",location.pathname)}
 async function load(){try{
  const x=await call("status");
- if(!x.configured){status.textContent="Chưa kích hoạt trên môi trường này";return}
+ if(!x.configured){status.textContent="Chưa kích hoạt kết nối";message.textContent=x.message||"Chức năng chưa được cấu hình trên môi trường này.";return}
  if(x.connected){status.textContent="Đã liên kết: "+x.connection.email;folder.href="https://drive.google.com/drive/folders/"+encodeURIComponent(x.connection.root_id);folder.hidden=false;return}
  status.textContent="Chưa liên kết";$("email").value=x.allowedEmail||"";form.hidden=false;
  }catch(e){status.textContent="Chưa thể xác minh";message.textContent=e.message}}

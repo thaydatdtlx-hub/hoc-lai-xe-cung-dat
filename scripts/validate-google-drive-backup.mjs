@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import handler,{callbackHandler} from "../api/google-drive.js";
 const site="https://www.hoclaixecungdat.com",email="owner@example.test";
-Object.assign(process.env,{VERCEL_ENV:"production",GOOGLE_CLIENT_ID:"test-id",GOOGLE_CLIENT_SECRET:"test-secret",SUPABASE_SECRET_KEY:"test-db-key",GOOGLE_DRIVE_ACCOUNT_EMAIL:email});
+Object.assign(process.env,{VERCEL_ENV:"production",GOOGLE_CLIENT_ID:"test-id",GOOGLE_CLIENT_SECRET:"test-secret",GOOGLE_DRIVE_SUPABASE_SECRET_KEY:"test-db-key",GOOGLE_DRIVE_ACCOUNT_EMAIL:email});
 let calls=[],saved=null,actualEmail=email,created=0;
 const json=x=>new Response(JSON.stringify(x),{headers:{"Content-Type":"application/json"}});
 globalThis.fetch=async(url,opts={})=>{
@@ -30,6 +30,7 @@ assert.equal((await run(req("status","staff-valid-token"))).code,403);
 assert.equal((await run(req("connect","admin-valid-token",{email:"other@example.test"}))).code,403);
 let cross=req("connect","admin-valid-token",{email});cross.headers.origin="https://evil.example.test";assert.equal((await run(cross)).code,403);
 process.env.VERCEL_ENV="preview";assert.equal((await run(req("status"))).body.configured,false);process.env.VERCEL_ENV="production";
+delete process.env.GOOGLE_DRIVE_SUPABASE_SECRET_KEY;process.env.SUPABASE_SECRET_KEY="unrelated-existing-key";const missing=await run(req("status"));assert.equal(missing.body.configured,false);assert.match(missing.body.message,/khóa Supabase riêng/);process.env.GOOGLE_DRIVE_SUPABASE_SECRET_KEY="test-db-key";
 const status=await run(req("status"));assert.equal(status.body.allowedEmail,email);assert.equal(status.body.connected,false);
 let s=await run(req("connect","admin-valid-token",{email}));assert.equal(s.code,200);assert.match(s.headers["Set-Cookie"],/Secure; HttpOnly; SameSite=Lax/);
 let u=new URL(s.body.url);assert.equal(u.origin,"https://accounts.google.com");assert.equal(u.searchParams.get("access_type"),"offline");assert.equal(u.searchParams.get("code_challenge_method"),"S256");
