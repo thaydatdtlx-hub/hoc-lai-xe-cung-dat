@@ -10,8 +10,16 @@ if(result){message.textContent=labels[result]||"";history.replaceState(null,"",l
 async function load(){try{
  const x=await call("status");
  if(!x.configured){status.textContent="Chưa kích hoạt kết nối";message.textContent=x.message||"Chức năng chưa được cấu hình trên môi trường này.";return}
- if(x.connected){status.textContent="Đã liên kết: "+x.connection.email;folder.href="https://drive.google.com/drive/folders/"+encodeURIComponent(x.connection.root_id);folder.hidden=false;return}
+ if(x.connected){status.textContent="Đã liên kết: "+x.connection.email;folder.href="https://drive.google.com/drive/folders/"+encodeURIComponent(x.connection.root_id);folder.hidden=false;$("testSection").hidden=false;return}
  status.textContent="Chưa liên kết";$("email").value=x.allowedEmail||"";form.hidden=false;
  }catch(e){status.textContent="Chưa thể xác minh";message.textContent=e.message}}
 form.addEventListener("submit",async e=>{e.preventDefault();button.disabled=true;try{const x=await call("connect",{email:$("email").value});const u=new URL(x.url);if(u.origin!=="https://accounts.google.com")throw Error("Địa chỉ xác thực không hợp lệ");location.assign(u.href)}catch(e){message.textContent=e.message;button.disabled=false}});
+$("testForm").addEventListener("submit",async e=>{
+ e.preventDefault();const p=$("backupPassword"),c=$("backupConfirm"),btn=$("testButton"),msg=$("testMessage"),link=$("testFile");
+ if(p.value!==c.value){msg.textContent="Hai mật khẩu không trùng khớp.";return}
+ btn.disabled=true;link.hidden=true;msg.textContent="Đang sao lưu, mã hóa và kiểm tra đọc lại…";
+ try{const x=await call("backup-test",{password:p.value});if(!x.backup?.verified)throw Error("Chưa xác minh bản sao");
+ const b=x.backup;msg.textContent="Đã lưu và giải mã kiểm tra thành công.\n"+b.name+"\n"+Object.entries(b.counts).map(([k,v])=>k+": "+v).join("\n")+"\nSHA-256: "+b.sha256;link.href="https://drive.google.com/file/d/"+encodeURIComponent(b.id)+"/view";link.hidden=false;
+ }catch(e){msg.textContent=e.message}finally{p.value="";c.value="";btn.disabled=false}
+});
 load();

@@ -1,4 +1,5 @@
 import {randomBytes,createHash,createCipheriv,createDecipheriv,timingSafeEqual} from "node:crypto";
+import {saveVerifiedTest} from "../lib/google-drive-test-backup.js";
 const SITE="https://www.hoclaixecungdat.com", CALLBACK=SITE+"/api/google-drive/callback";
 const DB="https://pkzxkvcncipfszeukpwu.supabase.co";
 const PUBLIC_KEY="sb_publishable_rrQ2fAG7ZpIKizN3-tss1w_4xPxq3Vo";
@@ -84,6 +85,23 @@ export default async function handler(req,res){
  try{
  const saved=await existing();
  if(b.action==="status")return reply(res,200,{ok:true,configured:true,connected:!!saved,connection:saved,allowedEmail:allowedEmail(),backupActive:false,retentionDays:365});
+ if(b.action==="backup-test"){
+  if(!saved)return reply(res,409,{ok:false,message:"Cần liên kết Google Drive trước."});
+  const password=b.password;
+  if(typeof password!=="string"||password.length<16||password.length>128)return reply(res,400,{ok:false,message:"Mật khẩu khôi phục phải dài từ 16 đến 128 ký tự."});
+  try{
+   const rows=await request(DB+"/rest/v1/"+TABLE+"?id=eq.1&select=email,refresh_cipher,history_id",{headers:headers()});
+   const connection=rows?.[0];if(!connection||connection.email!==allowedEmail())throw Error("connection mismatch");
+   const refresh=open(connection.refresh_cipher,"refresh-token").refresh_token;
+   const auth=await exchange({grant_type:"refresh_token",refresh_token:refresh});
+   if(!auth.access_token)throw Error("refresh failed");
+   const account=await drive(auth.access_token,"about?fields=user(emailAddress)");
+   if(String(account?.user?.emailAddress||"").toLowerCase()!==allowedEmail())throw Error("account mismatch");
+   const snapshot=await request(DB+"/rest/v1/rpc/app_drive_test_snapshot_v1",{method:"POST",headers:headers(),body:"{}"});
+   const backup=await saveVerifiedTest({snapshot,password,access:auth.access_token,folderId:connection.history_id});
+   return reply(res,200,{ok:true,backup});
+  }catch(e){console.warn("[google-drive] manual test failed",{status:Number(e?.upstreamStatus)||0});return reply(res,503,{ok:false,message:"Sao lưu thử chưa được xác minh. Không thay đổi dữ liệu gốc. Kiểm tra kết nối hoặc thử lại."})}
+ }
  if(b.action!=="connect")return reply(res,400,{ok:false});
  if(saved)return reply(res,409,{ok:false,message:"Đã liên kết, không ghi đè kết nối."});
  const email=String(b.email||"").trim().toLowerCase();
