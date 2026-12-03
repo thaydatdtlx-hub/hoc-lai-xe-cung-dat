@@ -2,6 +2,7 @@ import {randomBytes,createHash,createCipheriv,createDecipheriv,timingSafeEqual} 
 import {saveVerifiedTest} from "../lib/google-drive-test-backup.js";
 import {saveVerifiedSheet} from "../lib/google-drive-sheets-backup.js";
 import {saveWebDataSheet} from "../lib/google-drive-web-data.js";
+import {checkActivation,syncAutoData,cleanupAutoData} from "../lib/google-drive-auto.js";
 const SITE="https://www.hoclaixecungdat.com", CALLBACK=SITE+"/api/google-drive/callback";
 const DB="https://pkzxkvcncipfszeukpwu.supabase.co";
 const PUBLIC_KEY="sb_publishable_rrQ2fAG7ZpIKizN3-tss1w_4xPxq3Vo";
@@ -77,15 +78,51 @@ export async function callbackHandler(req,res){
  return redirect(res,"connected");
  }catch{return redirect(res,"failed")}
 }
+const autoRpc=(fn,body={})=>request(DB+"/rest/v1/rpc/"+fn,{method:"POST",headers:headers(),body:JSON.stringify(body)});
+async function autoConnection(){
+ const rows=await request(DB+"/rest/v1/"+TABLE+"?id=eq.1&select=email,refresh_cipher,latest_id,history_id",{headers:headers()});
+ const connection=rows?.[0];if(!connection||connection.email!==allowedEmail())throw Error("connection mismatch");
+ const auth=await exchange({grant_type:"refresh_token",refresh_token:open(connection.refresh_cipher,"refresh-token").refresh_token});
+ if(!auth.access_token)throw Error("refresh failed");
+ const account=await drive(auth.access_token,"about?fields=user(emailAddress)");
+ if(String(account?.user?.emailAddress||"").toLowerCase()!==allowedEmail())throw Error("account mismatch");
+ return {connection,access:auth.access_token};
+}
+async function runScheduled(req,res,b){
+ if(!production(req)||!ready()||typeof b.nonce!=="string"||!/^[a-f0-9]{64}$/.test(b.nonce))return reply(res,403,{ok:false});
+ let claim;
+ try{
+ claim=await autoRpc("app_drive_auto_claim_v1",{p_nonce:b.nonce});
+ if(!claim?.run_id)return reply(res,403,{ok:false});
+ const {connection,access}=await autoConnection(),snapshot=await autoRpc("app_drive_auto_snapshot_v1");
+ const result=await syncAutoData({snapshot,claim,access,connection});
+ if(await autoRpc("app_drive_auto_finish_v1",{p_run:claim.run_id,p_result:result,p_error:null})!==true)throw Error("completion lease expired");
+ try{await cleanupAutoData({result,claim,access,connection})}catch(e){console.warn("[google-drive] auto cleanup failed",{status:Number(e?.upstreamStatus)||0})}
+ return reply(res,200,{ok:true});
+ }catch(e){
+ if(claim?.run_id)try{await autoRpc("app_drive_auto_finish_v1",{p_run:claim.run_id,p_result:null,p_error:"BACKUP_FAILED"})}catch{}
+ console.warn("[google-drive] scheduled backup failed",{status:Number(e?.upstreamStatus)||0});
+ return reply(res,503,{ok:false});
+ }
+}
 export default async function handler(req,res){
  if(req.method!=="POST")return reply(res,405,{ok:false});
  let b;try{b=typeof req.body==="string"?JSON.parse(req.body):req.body||{}}catch{return reply(res,400,{ok:false})}
+ if(b.action==="scheduled-backup")return runScheduled(req,res,b);
  if(!await admin(b.token))return reply(res,403,{ok:false,message:"Chỉ quản trị viên được sử dụng chức năng này."});
  if(!production(req))return reply(res,200,{ok:true,configured:false,connected:false});
  if(!ready())return reply(res,200,{ok:true,configured:false,connected:false,message:!dbkey()?"Chưa cấu hình khóa Supabase riêng cho sao lưu Google Drive.":"Chưa hoàn tất cấu hình máy chủ."});
  if(req.headers.origin!==SITE)return reply(res,403,{ok:false});
  try{
  const saved=await existing();
+ if(b.action==="auto-status"){
+ const rows=await request(DB+"/rest/v1/app_drive_auto_state?id=eq.1&select=enabled,retention_enabled,last_checked,last_success,last_error,latest_file_id,last_daily_date,daily_file_id,student_count",{headers:headers()});return reply(res,200,{ok:true,auto:rows?.[0]||null});
+ }
+ if(b.action==="auto-config"){
+ if(!saved||typeof b.enabled!=="boolean")return reply(res,400,{ok:false});
+ if(b.enabled){if(b.confirmFullProfile!==true)return reply(res,400,{ok:false,message:"Cần xác nhận lưu DATA đầy đủ tự động."});await checkActivation(await autoConnection())}
+ const enabled=await autoRpc("app_drive_auto_config",{p_enabled:b.enabled,p_retention:b.enabled&&b.confirmRetention===true});return reply(res,200,{ok:true,enabled});
+ }
  if(b.action==="status")return reply(res,200,{ok:true,configured:true,connected:!!saved,connection:saved,allowedEmail:allowedEmail(),backupActive:false,retentionDays:365});
  if(b.action==="backup-test"||b.action==="backup-sheet"||b.action==="backup-web-data"){
   if(!saved)return reply(res,409,{ok:false,message:"Cần liên kết Google Drive trước."});
