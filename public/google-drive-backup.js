@@ -22,4 +22,14 @@ $("testForm").addEventListener("submit",async e=>{
  const b=x.backup;msg.textContent="Đã lưu và giải mã kiểm tra thành công.\n"+b.name+"\n"+Object.entries(b.counts).map(([k,v])=>k+": "+v).join("\n")+"\nSHA-256: "+b.sha256;link.href="https://drive.google.com/file/d/"+encodeURIComponent(b.id)+"/view";link.hidden=false;
  }catch(e){msg.textContent=e.message}finally{p.value="";c.value="";btn.disabled=false}
 });
+$("sheetButton").addEventListener("click",async ()=>{
+ const btn=$("sheetButton"),msg=$("sheetMessage"),link=$("sheetFile");
+ if(!$("confirmPrivate").checked){msg.textContent="Vui lòng xác nhận lưu bản tra cứu riêng tư.";return}
+ btn.disabled=true;link.hidden=true;msg.textContent="Đang xuất Google Sheets và đối chiếu từng ô…";
+ try{const x=await call("backup-sheet",{confirmPrivate:true}),b=x.backup;
+ if(!b?.verified||!b.native)throw Error("Chưa xác minh bảng tính");
+ msg.textContent="Đã lưu Google Sheets và kiểm tra dữ liệu thành công.\n"+b.name+"\n"+Object.entries(b.counts).map(([k,v])=>k+": "+v).join("\n");
+ link.href="https://docs.google.com/spreadsheets/d/"+encodeURIComponent(b.id)+"/edit";link.hidden=false;
+ }catch(e){msg.textContent=e.message}finally{btn.disabled=false}
+});
 load();
