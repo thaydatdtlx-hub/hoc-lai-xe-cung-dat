@@ -99,7 +99,7 @@ export default async function handler(req,res){
    if(!auth.access_token)throw Error("refresh failed");
    const account=await drive(auth.access_token,"about?fields=user(emailAddress)");
    if(String(account?.user?.emailAddress||"").toLowerCase()!==allowedEmail())throw Error("account mismatch");
-   const snapshot=await request(DB+"/rest/v1/rpc/app_drive_test_snapshot_v1",{method:"POST",headers:headers(),body:"{}"});
+   const snapshot=await request(DB+"/rest/v1/rpc/app_drive_test_snapshot_v2",{method:"POST",headers:headers(),body:"{}"});
    const backup=b.action==="backup-sheet"?await saveVerifiedSheet({snapshot,access:auth.access_token,folderId:connection.history_id}):await saveVerifiedTest({snapshot,password,access:auth.access_token,folderId:connection.history_id});
    return reply(res,200,{ok:true,backup});
   }catch(e){console.warn("[google-drive] manual test failed",{status:Number(e?.upstreamStatus)||0});return reply(res,503,{ok:false,message:"Sao lưu thử chưa được xác minh. Không thay đổi dữ liệu gốc. Kiểm tra kết nối hoặc thử lại."})}
