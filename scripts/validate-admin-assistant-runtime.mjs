@@ -83,7 +83,22 @@ assert.equal(c.answer("Công việc hôm nay").metrics[0].value,2);
 for(const period of ["tháng này","quý này","năm này"])assert.match(c.answer("Doanh thu "+period).text,/3.000.000/);
 const group={};c.answer("Ai còn nợ học phí?",group);const draft=c.answer("Soạn thông báo nhắc họ đóng tiền đi",group);assert.equal(draft.bulkNotice.ids.length,1);assert.equal(draft.bulkNotice.ids[0],"1");assert.ok(!draft.bulkNotice.body.includes("10.000.000"));
 const notice=await read("notice-v5.js");assert.match(notice,/async function prepare\(draft\)/);assert.match(notice,/if\(!draft&&!confirm/);assert.ok(!notice.slice(notice.indexOf("async function prepare(draft)"),notice.indexOf("return {prepare};")).includes('call("admin_save"'));
+// Upcoming and failed are independent groups, including retakes and motorcycle licenses.
+const dayOffset=n=>new Date(Date.parse(today+"T12:00:00Z")+n*86400000).toISOString().slice(0,10);
+const roster=Array.from({length:7},(_,i)=>({...base,id:"Q"+i,name:"Học viên kiểm thử "+i,studentCode:"Q-"+i,licenseClass:i===1?"A1":"B",examStatus:i===3?"Đã đậu":i===4?"Thi rớt: Sa hình":"Chưa thi",scheduleEntries:[]}));
+fixture=roster;
+const attempt=(id,n,result,offset,parts=[],type="exam")=>({id:id+"-"+n,student_id:id,exam_type:type,attempt_no:n,result,starts_at:dayOffset(offset)+"T09:00:00+07:00",location:"Sân sát hạch",failed_parts:parts});
+extra={scheduleData:{exams:[attempt("Q0",1,"failed",-4,["theory","road"]),attempt("Q0",2,"scheduled",2),attempt("Q1",1,"scheduled",1),attempt("Q2",1,"cancelled",1),attempt("Q3",1,"failed",-5,["yard"]),attempt("Q3",2,"passed",-1),attempt("Q5",1,"scheduled",1,[],"graduation"),attempt("Q6",1,"failed",-4,[],"graduation")],sessions:[],slots:[],requests:[]}};
+for(const query of ["Ai sắp thi sát hạch?","Ai gần đến ngày thi sát hạch?","Thống kê học viên gần đến ngày thi sát hạch"]) {
+  const report=c.answer(query);assert.deepEqual(Array.from(report.studentIds),["Q1","Q0"],query);assert.match(report.cards[0].note,/Hạng A1.*Ngày mai/);assert.match(report.cards[1].note,/Lần 2/);
+}
+assert.equal(c.answer("Ai sắp thi sát hạch hạng A1?").studentIds.length,1);
+const failedReport=c.answer("Ai đã thi rớt?");assert.deepEqual(Array.from(failedReport.studentIds).sort(),["Q0","Q4"]);assert.ok(failedReport.cards.some(x=>x.note.includes("Lý thuyết, Đường trường")&&x.note.includes("lần 2")));
+assert.equal(c.answer("Ai từng thi rớt?").studentIds.length,3);
+const both=c.answer("Thống kê ai gần đến ngày thi sát hạch, ai đã thi rớt");assert.equal(both.metrics[0].value,2);assert.equal(both.metrics[1].value,2);assert.equal(both.studentIds.length,3);
+extra={};fixture=[{...base,examStatus:"Thi rớt: Lý thuyết",scheduleEntries:[]}];assert.match(c.answer("Ai đã thi rớt?").text,/Chưa tải được lịch sử lần thi/);
+fixture=Array.from({length:12},(_,i)=>({...base,id:"P"+i,examStatus:"Thi rớt: Sa hình",scheduleEntries:[]}));const longReport=c.answer("Ai đã thi rớt?");assert.equal(longReport.studentIds.length,12);assert.equal(longReport.cards.length,8);assert.equal(longReport.remainingCards.length,4);
 extra={};fixture=[base];
 ready=false;assert.match(c.answer("Tổng quan hôm nay").text,/đang được tải/);
 allowed=false;assert.equal(c.context(true),null);
-console.log("PASS: phase 1 and 2 regression, phase 3 merged schedules, retake deduplication, conflicts, dashboard, finance periods, safe notice handoff and 100 stable observer cycles.");
+console.log("PASS: assistant phases 1-3 regression plus upcoming saturation exam, latest failure, historical failure, retake details, combined report, motorcycle and full-list pagination.");

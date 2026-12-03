@@ -4,7 +4,7 @@ import "./admin-floating-menu.js";
 
 const HISTORY_KEY="thay_dat_admin_assistant_v1";
 const MAX_HISTORY=12;
-const SUGGESTIONS=["Công việc hôm nay","Lịch đào tạo 7 ngày tới","Kiểm tra trùng lịch","Doanh thu tháng này","Ai còn nợ học phí?","Soạn nhắc học phí","Lịch thi 7 ngày tới","Cảnh báo tiến độ"];
+const SUGGESTIONS=["Ai sắp thi sát hạch?","Ai đã thi rớt?","Công việc hôm nay","Lịch đào tạo 7 ngày tới","Kiểm tra trùng lịch","Doanh thu tháng này","Ai còn nợ học phí?","Soạn nhắc học phí","Cảnh báo tiến độ"];
 const STOP_WORDS=new Set(["tim","kiem","tra","cuu","hoc","vien","thong","tin","cua","cho","toi","xem","ho","so","hoc","phi","ly","thuyet","diem","danh","so","dien","thoai","ma"]);
 
 const normalize=value=>String(value??"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").replace(/[^a-z0-9\s]/g," ").replace(/\s+/g," ").trim();
@@ -206,7 +206,7 @@ function taskDashboard(data){
   const owing=data.students.filter(s=>s.debt>0),needs=data.students.filter(s=>isCar(s)&&!isPassed(s)&&[s.onlineStatus,s.cabinStatus,s.datStatus].some(v=>!isDone(v))),retakes=data.students.filter(s=>/thi rot/.test(normalize(s.examStatus)));
   const scope=new Set(data.students.map(s=>String(s.id))),pending=Array.isArray(data.scheduleData?.requests)?data.scheduleData.requests.filter(r=>r.status==="pending"&&scope.has(String(r.student_id))).length:null;
   const slots=slotsForPeriod(data,{start:today,end:today});
-  return {text:"Công việc hôm nay • "+today.split("-").reverse().join("/")+"\n"+studyIds.size+" học viên có lịch học hôm nay; "+examIds.size+" học viên sắp thi (7 ngày tới).\n"+owing.length+" học viên còn nợ; "+needs.length+" học viên ô tô chưa hoàn thành hoặc chưa cập nhật tiến độ; "+retakes.length+" hồ sơ sát hạch chưa đạt.\nCa đào tạo hôm nay (toàn trung tâm): "+(slots===null?"Chưa tải được":slots.length)+"; đăng ký chờ duyệt trong phạm vi: "+(pending===null?"Chưa tải được":pending)+".\n"+scheduleSource(data),metrics:[{label:"Có lịch học",value:studyIds.size},{label:"Sắp thi",value:examIds.size},{label:"Còn nợ",value:owing.length},{label:"Kiểm tra tiến độ",value:needs.length}],taskActions:["Lịch học hôm nay","Lịch thi 7 ngày tới","Ai còn nợ học phí?","Cảnh báo tiến độ"],globalAction:"schedule"};
+  return {text:"Công việc hôm nay • "+today.split("-").reverse().join("/")+"\n"+studyIds.size+" học viên có lịch học hôm nay; "+examIds.size+" học viên sắp thi (7 ngày tới).\n"+owing.length+" học viên còn nợ; "+needs.length+" học viên ô tô chưa hoàn thành hoặc chưa cập nhật tiến độ; "+retakes.length+" hồ sơ sát hạch chưa đạt.\nCa đào tạo hôm nay (toàn trung tâm): "+(slots===null?"Chưa tải được":slots.length)+"; đăng ký chờ duyệt trong phạm vi: "+(pending===null?"Chưa tải được":pending)+".\n"+scheduleSource(data),metrics:[{label:"Có lịch học",value:studyIds.size},{label:"Sắp thi",value:examIds.size},{label:"Còn nợ",value:owing.length},{label:"Kiểm tra tiến độ",value:needs.length}],taskActions:["Ai sắp thi sát hạch?","Ai đã thi rớt?","Ai còn nợ học phí?","Cảnh báo tiến độ"],globalAction:"schedule"};
 }
 function conflicts(data,q){
   const period=periodFor(q,30),rows=eventsFor(data,e=>activeEvent(e)&&safeDay(e.date)>=period.start&&safeDay(e.date)<=period.end),found=[],seen=new Set(),buckets=new Map();
@@ -261,6 +261,58 @@ function bulkNoticePlan(kind,students,q){
   return {ids:[...new Set(selected.map(s=>s.id))],kind,examType:/\btot nghiep\b/.test(q)?"graduation":"exam",title:kind==="fee"?"NHẮC HOÀN TẤT HỌC PHÍ":kind==="passed"?"CHÚC MỪNG THI ĐẠT SÁT HẠCH":kind==="exam"?"THÔNG BÁO LỊCH THI":"THÔNG BÁO LỊCH HỌC",body:kind==="fee"?"Vui lòng kiểm tra số học phí còn lại trong tài khoản học viên và liên hệ Học lái xe cùng Đạt để thống nhất thời gian thanh toán.":kind==="passed"?"Chúc mừng bạn đã thi đạt sát hạch lái xe!":kind==="exam"?"Vui lòng chuẩn bị theo hướng dẫn và có mặt đúng giờ tập trung.":"Vui lòng chuẩn bị và có mặt đúng giờ theo lịch đào tạo."};
 }
 
+
+function examRecords(data,student){
+  return (Array.isArray(data.scheduleData?.exams)?data.scheduleData.exams:[]).filter(e=>String(e.student_id)===String(student.id)&&e.exam_type==="exam").sort((a,b)=>(Number(b.attempt_no)||0)-(Number(a.attempt_no)||0)||String(b.starts_at||"").localeCompare(String(a.starts_at||"")));
+}
+const examResultLoaded=data=>Array.isArray(data.scheduleData?.exams);
+function latestExamOutcome(data,student){
+  return examRecords(data,student).find(e=>e.result==="passed"||e.result==="failed");
+}
+function failedExamInfo(data,student,historical=false){
+  const records=examRecords(data,student),latest=records.find(e=>e.result==="passed"||e.result==="failed"),failed=records.find(e=>e.result==="failed");
+  const profileFailed=/\b(?:thi rot|thi chua dat|thi truot)\b/.test(normalize(student.examStatus));
+  const resolved=isPassed(student)||latest?.result==="passed";
+  if(historical){if(!failed&&!profileFailed)return null}
+  else if(resolved||!(latest?.result==="failed"||profileFailed))return null;
+  const partLabels={theory:"Lý thuyết",simulation:"Mô phỏng",yard:"Sa hình",road:"Đường trường"};
+  const parts=Array.isArray(failed?.failed_parts)?failed.failed_parts.map(x=>partLabels[x]).filter(Boolean):[];
+  const detail=parts.length?"Rớt: "+parts.join(", "):profileFailed?student.examStatus:"Rớt sát hạch (chưa rõ phần thi)";
+  const today=safeDay(new Date());
+  const next=(student.scheduleEntries||student.upcoming||[]).filter(e=>e.type==="exam"&&activeEvent(e)&&safeDay(e.date)>=today).sort((x,y)=>safeDay(x.date).localeCompare(safeDay(y.date))||(eventStamp(x.date)||0)-(eventStamp(y.date)||0))[0];
+  return {detail,failed,next,resolved};
+}
+function examSource(data){
+  return examResultLoaded(data)?"Nguồn: hồ sơ học viên và lịch sử/lịch thi sát hạch.":"Chưa tải được lịch sử lần thi; chỉ đối chiếu thông tin trong hồ sơ. Kết quả có thể chưa đầy đủ.";
+}
+function examReportCards(text,items,metrics){
+  return {text,metrics,studentIds:[...new Set(items.map(x=>x.student.id))],cards:items.slice(0,8).map(x=>card(x.student,x.note)),remainingCards:items.slice(8).map(x=>card(x.student,x.note)),truncated:items.length>8,globalAction:"schedule"};
+}
+function upcomingExamReport(data,q){
+  const period=periodFor(q,7),today=safeDay(new Date()),start=period.start<today?today:period.start;
+  const candidates=eventsFor(data,(e,s)=>e.type==="exam"&&activeEvent(e)&&safeDay(e.date)>=start&&safeDay(e.date)<=period.end&&!isPassed(s)&&latestExamOutcome(data,s)?.result!=="passed");
+  candidates.sort((x,y)=>safeDay(x.event.date).localeCompare(safeDay(y.event.date))||(eventStamp(x.event.date)||0)-(eventStamp(y.event.date)||0));
+  const byStudent=new Map();for(const x of candidates)if(!byStudent.has(x.student.id))byStudent.set(x.student.id,x);
+  const items=[...byStudent.values()].map(({student,event})=>{
+    const days=Math.round((Date.parse(safeDay(event.date)+"T00:00:00Z")-Date.parse(today+"T00:00:00Z"))/86400000);
+    const label=days===0?"Hôm nay":days===1?"Ngày mai":"Còn "+days+" ngày";
+    return {student,note:"Hạng "+(student.licenseClass||"—")+" · "+label+" · "+dateLabel(event.date)+(event.attemptNo?" · Lần "+event.attemptNo:"")+" · "+(event.location||"Chưa cập nhật địa điểm")};
+  });
+  return examReportCards("Có "+items.length+" học viên sắp thi sát hạch ("+period.label+"; "+start.split("-").reverse().join("/")+" – "+period.end.split("-").reverse().join("/")+", giờ Việt Nam). Chỉ tính lịch sát hạch chưa thi, không tính tốt nghiệp, lịch đã hủy hoặc học viên đã đậu. Mỗi học viên hiển thị lịch gần nhất.\n"+examSource(data),items,[{label:"Sắp thi sát hạch",value:items.length},{label:"Lượt thi trong kỳ",value:candidates.length}]);
+}
+function failedExamReport(data,q){
+  const historical=/\b(?:tung|lich su)\b/.test(q),items=[];
+  for(const student of data.students){
+    const info=failedExamInfo(data,student,historical);if(!info)continue;
+    const retake=info.resolved?"Đã đậu/nhận bằng sau đó":info.next?"Lịch tiếp theo: "+dateLabel(info.next.date)+(info.next.attemptNo?" (lần "+info.next.attemptNo+")":"")+" · "+(info.next.location||"Chưa cập nhật địa điểm"):examResultLoaded(data)?"Chưa có lịch sát hạch tiếp theo trong dữ liệu đang tải":"Chưa xác minh lịch thi lại";
+    const note="Hạng "+(student.licenseClass||"—")+" · "+info.detail+(info.failed?.starts_at?" · Lần "+(info.failed.attempt_no||1)+" ("+dateLabel(info.failed.starts_at)+")":"")+" · "+retake;
+    items.push({student,note,info});
+  }
+  items.sort((a,b)=>Number(Boolean(a.info.next))-Number(Boolean(b.info.next))||String(b.info.failed?.starts_at||"").localeCompare(String(a.info.failed?.starts_at||""))||a.student.name.localeCompare(b.student.name,"vi"));
+  const active=items.filter(x=>!x.info.resolved),scheduled=active.filter(x=>x.info.next).length;
+  return examReportCards("Có "+items.length+" học viên "+(historical?"từng thi rớt sát hạch (kể cả đã đậu sau đó)":"thi rớt sát hạch, chưa ghi nhận đậu lại")+". "+scheduled+" người trong nhóm chưa đạt có lịch tiếp theo; "+(active.length-scheduled)+" người chưa thấy lịch tiếp theo trong dữ liệu đang tải.\n"+examSource(data),items,[{label:historical?"Từng thi rớt":"Rớt chưa đậu lại",value:items.length},{label:"Có lịch tiếp theo",value:scheduled},{label:"Chưa thấy lịch",value:active.length-scheduled}]);
+}
+
 function answer(query,state={}){
   const snapshot=context();if(!snapshot?.students)return {text:"Dữ liệu Admin đang được tải. Vui lòng chờ vài giây rồi hỏi lại."};
   const full=operationalData(snapshot);
@@ -276,7 +328,9 @@ function answer(query,state={}){
   const draft=/\b(?:soan|viet|tao thong bao|gui thong bao|nhac|nhan tin)\b/.test(q);
   const debt=/\b(?:con no|no hoc phi|cong no|chua dong|chua nop|con thieu|thieu hoc phi|chua thanh toan|can dong them|can nop them)\b/.test(q);
   const debtFree=/\bda dong du\b/.test(q);
-  const fail=/\b(?:thi rot|thi lai|thi chua dat)\b/.test(q),passed=!fail&&/\b(?:da dau|thi dau|thi dat|nhan bang)\b/.test(q);
+  const fail=/\b(?:thi rot|thi lai|thi chua dat|rot sat hach|chua dat sat hach)\b/.test(q),passed=!fail&&/\b(?:da dau|thi dau|thi dat|nhan bang)\b/.test(q);
+  const nearExam=/\bsat hach\b/.test(q)&&/\b(?:sap|gan|den ngay|lich|khi nao|tuan nay|tuan toi|tuan sau|hom nay|ngay mai|\d+ ngay)\b/.test(q)&&!/\btot nghiep\b/.test(q);
+  const bothExam=nearExam&&/\b(?:thi rot|thi chua dat|rot sat hach)\b/.test(q)&&/\b(?:ai|hoc vien nao)\b.*\b(?:ai|hoc vien nao)\b/.test(q);
   const progressFields=[["dat","datStatus","DAT"],["cabin","cabinStatus","Cabin"],["online","onlineStatus","Online"]].filter(([word])=>new RegExp("\\b"+word+"\\b").test(q));
   const progress=/\b(?:chua|thieu|dang|canh bao tien do)\b/.test(q)&&progressFields.length>0;
   const revenue=/\b(?:doanh thu|thu hoc phi|thu duoc|tien thu)\b/.test(q)&&!debt&&!debtFree;
@@ -292,7 +346,7 @@ function answer(query,state={}){
   const rawAmount=String(query).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
   const amount=rawAmount.match(/\b(tren|hon|tu|duoi|it hon)\s+(\d+(?:[.,]\d+)?)\s*(trieu|tr|nghin|ngan|k)\b/);
   if(debt&&amount){const limit=Number(amount[2].replace(",","."))*(/trieu|^tr$/.test(amount[3])?1000000:1000);students=students.filter(s=>/duoi|it hon/.test(amount[1])?s.debt<limit:amount[1]==="tu"?s.debt>=limit:s.debt>limit)}
-  if(fail)students=students.filter(s=>/thi rot/.test(normalize(s.examStatus)));
+  if(fail&&!bothExam)students=students.filter(s=>Boolean(failedExamInfo(full,s,/\b(?:tung|lich su)\b/.test(q))));
   if(passed)students=students.filter(isPassed);
   if(progress)students=students.filter(s=>isCar(s)&&!isPassed(s)&&progressFields.every(([,field])=>!isDone(s[field])));
   if(theoryMissing)students=students.filter(s=>s.theory.answered===0&&s.theory.exams===0&&(!/\b600\b/.test(q)||isCar(s)));
@@ -322,7 +376,13 @@ function answer(query,state={}){
       const bulk=bulkNoticePlan(kind==="nhac hoc phi"?"fee":kind==="chuc mung thi dau"?"passed":kind==="thong bao lich thi"?"exam":"study",recipients,q);
       if(bulk)reply={...reply,bulkNotice:bulk,studentIds:bulk.ids,text:reply.text+"\nCó thể chuyển "+bulk.ids.length+" người nhận sang Trung tâm thông báo để duyệt mẫu chung. Chưa gửi."};
     }
-  }else if(schedule)reply=scheduleLookup(data,q);
+  }else if(bothExam){
+    const upcoming=upcomingExamReport(data,q),failed=failedExamReport(data,q);
+    const combined=[...upcoming.cards,...upcoming.remainingCards].map(x=>({...x,note:"SẮP THI · "+x.note})).concat([...failed.cards,...failed.remainingCards].map(x=>({...x,note:"THI RỚT · "+x.note})));
+    reply=examReportCards(upcoming.text+"\n\n"+failed.text,combined,[{label:"Sắp thi sát hạch",value:upcoming.studentIds.length},{label:"Thi rớt",value:failed.studentIds.length}]);
+  }else if(nearExam)reply=upcomingExamReport(data,q);
+  else if(fail&&!schedule&&!/\btot nghiep\b/.test(q))reply=failedExamReport(data,q);
+  else if(schedule)reply=scheduleLookup(data,q);
   else if(/\b(?:bao cao hom nay|bao cao hang ngay|cong viec hom nay)\b/.test(q))reply=dailyReport(data);
   else if(/\b(?:tong quan|bao cao nhanh|tinh hinh)\b/.test(q)&&!debt&&!revenue&&!debtFree&&!fail&&!passed&&!progress)reply=overview(data);
   else if(!revenue&&(debt||debtFree||fail||passed||progress||theoryMissing||attendance||profile||warning||license||follow)){
@@ -371,7 +431,7 @@ function buildAssistant(){
   }
   function append(role,payload,{temporary=false}={}){
     const row=document.createElement("div");row.className=`admin-assistant-message ${role}`;if(role==="assistant"){const mark=document.createElement("span");mark.className="admin-assistant-mini";mark.innerHTML='<img src="/tro-ly-cua-dat.png?v=1" alt="">';row.append(mark)}const content=document.createElement("div");content.className="admin-assistant-bubble";
-    if(temporary)content.innerHTML='<span class="admin-assistant-loading"><i></i><i></i><i></i></span>';else{const copy=document.createElement("p");copy.textContent=payload.text;content.append(copy);if(payload.metrics){const metrics=document.createElement("div");metrics.className="admin-assistant-metrics";for(const item of payload.metrics){const cell=document.createElement("span"),value=document.createElement("b"),label=document.createElement("small");value.textContent=item.value;label.textContent=item.label;cell.append(value,label);metrics.append(cell)}content.append(metrics)}if(payload.cards?.length){const list=document.createElement("div");list.className="admin-assistant-results";payload.cards.forEach(item=>list.append(resultCard(item)));content.append(list);if(payload.truncated){const more=document.createElement("small");more.className="admin-assistant-more";more.textContent="Đang hiển thị 8 kết quả đầu tiên. Hãy nhập tên hoặc mã để thu hẹp.";content.append(more)}}if(payload.globalAction){const button=document.createElement("button");button.type="button";button.className="admin-assistant-global-action";button.dataset.adminAssistantAction=payload.globalAction;button.textContent=payload.globalAction==="warnings"?"Mở cảnh báo":"Mở lịch đào tạo";content.append(button)}if(payload.draft){const draft=document.createElement("textarea");draft.className="admin-assistant-draft";draft.rows=8;draft.value=payload.draft;draft.setAttribute("aria-label","Bản nháp thông báo, chỉnh sửa trước khi sao chép");const copyBtn=document.createElement("button");copyBtn.type="button";copyBtn.className="admin-assistant-global-action";copyBtn.textContent="Sao chép bản nháp";copyBtn.addEventListener("click",async()=>{if(context(true)?.role!=="admin")return;try{await navigator.clipboard.writeText(draft.value);copyBtn.textContent="Đã sao chép"}catch{draft.focus();draft.select();copyBtn.textContent="Chọn văn bản để sao chép"}});content.append(draft,copyBtn)}
+    if(temporary)content.innerHTML='<span class="admin-assistant-loading"><i></i><i></i><i></i></span>';else{const copy=document.createElement("p");copy.textContent=payload.text;content.append(copy);if(payload.metrics){const metrics=document.createElement("div");metrics.className="admin-assistant-metrics";for(const item of payload.metrics){const cell=document.createElement("span"),value=document.createElement("b"),label=document.createElement("small");value.textContent=item.value;label.textContent=item.label;cell.append(value,label);metrics.append(cell)}content.append(metrics)}if(payload.cards?.length){const list=document.createElement("div");list.className="admin-assistant-results";payload.cards.forEach(item=>list.append(resultCard(item)));content.append(list);if(payload.remainingCards?.length){const more=document.createElement("button");more.type="button";more.className="admin-assistant-global-action";let shown=0;const label=()=>more.textContent="Xem thêm "+Math.min(8,payload.remainingCards.length-shown)+" · còn "+(payload.remainingCards.length-shown)+" kết quả";label();more.addEventListener("click",()=>{if(context(true)?.role!=="admin")return;const batch=payload.remainingCards.slice(shown,shown+8);batch.forEach(item=>list.append(resultCard(item)));shown+=batch.length;if(shown>=payload.remainingCards.length)more.remove();else label()});content.append(more)}else if(payload.truncated){const more=document.createElement("small");more.className="admin-assistant-more";more.textContent="Đang hiển thị 8 kết quả đầu tiên. Hãy nhập tên hoặc mã để thu hẹp.";content.append(more)}}if(payload.globalAction){const button=document.createElement("button");button.type="button";button.className="admin-assistant-global-action";button.dataset.adminAssistantAction=payload.globalAction;button.textContent=payload.globalAction==="warnings"?"Mở cảnh báo":"Mở lịch đào tạo";content.append(button)}if(payload.draft){const draft=document.createElement("textarea");draft.className="admin-assistant-draft";draft.rows=8;draft.value=payload.draft;draft.setAttribute("aria-label","Bản nháp thông báo, chỉnh sửa trước khi sao chép");const copyBtn=document.createElement("button");copyBtn.type="button";copyBtn.className="admin-assistant-global-action";copyBtn.textContent="Sao chép bản nháp";copyBtn.addEventListener("click",async()=>{if(context(true)?.role!=="admin")return;try{await navigator.clipboard.writeText(draft.value);copyBtn.textContent="Đã sao chép"}catch{draft.focus();draft.select();copyBtn.textContent="Chọn văn bản để sao chép"}});content.append(draft,copyBtn)}
     if(payload.taskActions){const grid=document.createElement("div");grid.className="admin-assistant-task-actions";for(const query of payload.taskActions){const b=document.createElement("button");b.type="button";b.textContent=query;b.addEventListener("click",()=>ask(query));grid.append(b)}content.append(grid)}
     if(payload.bulkNotice){const b=document.createElement("button");b.type="button";b.className="admin-assistant-global-action";b.textContent="Duyệt thông báo chung · "+payload.bulkNotice.ids.length+" học viên";b.addEventListener("click",async()=>{if(context(true)?.role!=="admin"||b.disabled)return;b.disabled=true;try{const ok=await window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__?.(payload.bulkNotice);if(ok)setOpen(false);else b.textContent="Chưa mở được bản nháp · Thử lại"}catch{b.textContent="Chưa mở được bản nháp · Thử lại"}finally{b.disabled=false}});content.append(b)}
     }row.append(content);messagesEl.append(row);messagesEl.scrollTop=messagesEl.scrollHeight;return row;
