@@ -92,7 +92,7 @@ export function createExamScheduleManager({me,students,token,onReload}){
     $("examFailedParts").innerHTML=options.map(part=>`<label><input type="checkbox" value="${part}"> ${PART_LABELS[part]}</label>`).join("");
     $("examFailedPartsBox").hidden=$("examAttemptResult").value!=="failed"||type!=="exam";
   }
-  function open(record=null,prefillStudentId=""){
+  function open(record=null,prefillStudentId="",prefillType="graduation"){
     if(!manager||!available){return}
     currentRecord=record;
     $("examAttemptError").textContent="";
@@ -102,7 +102,7 @@ export function createExamScheduleManager({me,students,token,onReload}){
     if(!eligible.length)return;
     const id=record?.student_id||prefillStudentId||eligible[0].id;
     setValue("examAttemptStudent",id);
-    setValue("examAttemptType",record?.exam_type||"graduation");
+    setValue("examAttemptType",record?.exam_type||prefillType);
     updateTypes();
     setValue("examAttemptStartsAt",record?localDate(record.starts_at):"");
     setValue("examAttemptLocation",record?.location||"");
@@ -157,5 +157,5 @@ export function createExamScheduleManager({me,students,token,onReload}){
   return {load,refresh,events:()=>examAttemptEvents(records,students),openById(id){
     const item=records.find(r=>String(r.id)===String(id)&&r.source==="saved");
     if(item&&manager)open(item);
-  },openStudent:studentId=>open(null,studentId),getRecords:refresh};
+  },openStudent:(studentId,type)=>open(null,studentId,type),getRecords:refresh,isAvailable:()=>available};
 }
