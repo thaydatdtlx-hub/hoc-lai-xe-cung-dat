@@ -1,0 +1,17 @@
+const $=id=>document.getElementById(id),status=$("status"),message=$("message"),form=$("connectForm"),button=$("connect"),folder=$("folder");
+async function call(action,extra={}){
+ const token=sessionStorage.getItem("hv_token")||localStorage.getItem("hv_token")||"";
+ const r=await fetch("/api/google-drive",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,token,...extra})});
+ const x=await r.json();if(!r.ok||!x.ok)throw Error(x.message||"Không thể kiểm tra kết nối.");return x;
+}
+const result=new URL(location.href).searchParams.get("result");
+const labels={connected:"Đã nhận quyền Google Drive.",denied:"Chưa cấp quyền hoặc phiên đăng nhập hết hạn.",failed:"Không thể hoàn tất liên kết.",unavailable:"Chưa kích hoạt môi trường.","wrong-account":"Tài khoản Google không khớp email đã nhập.","already-connected":"Đã tồn tại kết nối."};
+if(result){message.textContent=labels[result]||"";history.replaceState(null,"",location.pathname)}
+async function load(){try{
+ const x=await call("status");
+ if(!x.configured){status.textContent="Chưa kích hoạt trên môi trường này";return}
+ if(x.connected){status.textContent="Đã liên kết: "+x.connection.email;folder.href="https://drive.google.com/drive/folders/"+encodeURIComponent(x.connection.root_id);folder.hidden=false;return}
+ status.textContent="Chưa liên kết";form.hidden=false;
+ }catch(e){status.textContent="Chưa thể xác minh";message.textContent=e.message}}
+form.addEventListener("submit",async e=>{e.preventDefault();button.disabled=true;try{const x=await call("connect",{email:$("email").value});const u=new URL(x.url);if(u.origin!=="https://accounts.google.com")throw Error("Địa chỉ xác thực không hợp lệ");location.assign(u.href)}catch(e){message.textContent=e.message;button.disabled=false}});
+load();
