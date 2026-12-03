@@ -32,4 +32,14 @@ $("sheetButton").addEventListener("click",async ()=>{
  link.href="https://docs.google.com/spreadsheets/d/"+encodeURIComponent(b.id)+"/edit";link.hidden=false;
  }catch(e){msg.textContent=e.message}finally{btn.disabled=false}
 });
+$("webDataButton").addEventListener("click",async ()=>{
+ const btn=$("webDataButton"),msg=$("webDataMessage"),link=$("webDataFile");
+ if(!$("confirmFullProfile").checked){msg.textContent="Cần xác nhận lưu dữ liệu cá nhân đầy đủ vào thư mục riêng.";return}
+ btn.disabled=true;link.hidden=true;msg.textContent="Đang lấy dữ liệu theo mẫu XUẤT FILE và đối chiếu từng ô…";
+ try{const x=await call("backup-web-data",{confirmPrivate:true,confirmFullProfile:true}),b=x.backup;
+ if(!b?.verified||!b.native)throw Error("Chưa xác minh DATA");
+ msg.textContent="Đã lưu DATA theo mẫu trên web.\n"+b.name+"\nSố học viên: "+b.counts["DATA HỌC VIÊN"];
+ link.href="https://docs.google.com/spreadsheets/d/"+encodeURIComponent(b.id)+"/edit";link.hidden=false;
+ }catch(e){msg.textContent=e.message}finally{btn.disabled=false}
+});
 load();

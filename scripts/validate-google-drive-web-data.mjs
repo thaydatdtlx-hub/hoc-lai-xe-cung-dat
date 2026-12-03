@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {embedScheduleInNotes} from "../schedule-data.js";
+import {WEB_HEADERS,webDataMatrices,buildWebDataWorkbook} from "../lib/google-drive-web-data.js";
+import {verifyWorkbook} from "../lib/google-drive-sheets-backup.js";
+const app=readFileSync(new URL("../app.js",import.meta.url),"utf8");
+assert.deepEqual(WEB_HEADERS,JSON.parse(app.match(/head=(\["Mã học viên","Họ và tên","Ngày sinh","CCCD"[^\n]+?\]);/)[1]));
+const student={id:"mock",student_code:"0001",name:"=1+1",date_of_birth:"2000-01-02",cccd:"000000000001",phone:"0900000000",address:"Mock location",owner_username:"mock-admin",notes:embedScheduleInNotes("Mock note",{dates:{online_start:"2026-12-03",dat_auto_start:"2026-12-03T13:00"}}),tuition_total:1000,paid:400};
+const data=[student,{...student,id:"deleted",deleted_at:"2026-12-01"}];
+const captured="2026-12-03T12:00:00Z",s=webDataMatrices(data,captured);
+assert.equal(s.length,2);assert.equal(s[0].title,"DATA HỌC VIÊN");assert.equal(s[1].title,"TỔNG HỢP");assert.equal(s[0].values.length,2);assert.equal(s[0].values[1].length,25);
+assert.equal(s[0].values[1][3],"000000000001");assert.equal(s[0].values[1][10],"03/12/2026");assert.equal(s[0].values[1][14],"03/12/2026 13:00");assert.equal(s[0].values[1][22],600);assert.equal(s[0].values[1][24],"Mock note");
+assert.equal(s[1].values[2][1],1);assert.equal(s[1].values[5][1],600);
+assert.throws(()=>webDataMatrices([{id:"incomplete"}],captured));
+const result=await buildWebDataWorkbook(data,captured);assert.equal(await verifyWorkbook(result.bytes,s),true);
+console.log("Web DATA mock: exact 25 website headers, 2 tabs, date format, leading zeros, finance and row verification passed.");
