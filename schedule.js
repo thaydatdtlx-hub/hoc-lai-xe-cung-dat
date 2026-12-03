@@ -3,6 +3,8 @@ import {studentRpc} from "./student-rpc-client.js";
 import "./ai-chat.js";
 import {createExamScheduleManager} from "./exam-attempt-schedule.js";
 import {lookupCourseKey} from "./course-schedule-lookup.js";
+import {refreshMissingExams} from "./missing-exam.js";
+let studentsLoaded=false;
 let selectedLookupCourse="",selectedLookupStudent="";
 
 const $=id=>document.getElementById(id);
@@ -185,7 +187,7 @@ function renderEvents(){
   }).join("");
 }
 
-function renderAll(){createEvents();renderStats();renderEvents()}
+function renderAll(){createEvents();renderStats();renderEvents();refreshMissingExams({students,records:examManager?.getRecords()||[],available:studentsLoaded&&examManager?.isAvailable(),manager:["admin","user"].includes(me?.role),onOpen:(id,type)=>examManager?.openStudent(id,type)})}
 
 function renderEditorFields(student){
   const motorcycle=isMotorcycleLicense(student?.license_class);
@@ -848,6 +850,8 @@ async function boot(){
       }
     }
     if(!me?.id)throw new Error("Phiên đăng nhập đã hết hạn");
+    studentsLoaded=!coreLoadWarning;
+    $("generalUnscheduledCard").classList.toggle("hidden",["admin","user"].includes(me.role));
     $("accountName").textContent=me.role==="admin"?`${me.username} · Admin`:me.role==="student"?`${me.username} · Học viên`:me.username;
     if(me.role==="student"){
       document.querySelectorAll('a[href="/?login=1"]').forEach(link=>link.href="/hoc-vien.html");
