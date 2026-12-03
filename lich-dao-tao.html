@@ -54,8 +54,16 @@
     <section class="schedule-stats" aria-label="Tổng quan lịch đào tạo">
       <article><span class="stat-icon stat-blue">▣</span><div><small>Sự kiện sắp tới</small><strong id="upcomingCount">0</strong><em>Từ hôm nay trở đi</em></div></article>
       <article><span class="stat-icon stat-green">✓</span><div><small>Trong 7 ngày tới</small><strong id="weekCount">0</strong><em>Cần chuẩn bị</em></div></article>
-      <article><span class="stat-icon stat-orange">!</span><div><small>Học viên chưa có lịch</small><strong id="unscheduledCount">0</strong><em>Chưa nhập mốc nào</em></div></article>
+      <article id="generalUnscheduledCard"><span class="stat-icon stat-orange">!</span><div><small>Học viên chưa có lịch</small><strong id="unscheduledCount">0</strong><em>Chưa nhập mốc nào</em></div></article>
+      <article class="missing-exam-stat manager-only hidden" id="missingExamCard-graduation"><button type="button" aria-controls="missingExamPanel" aria-expanded="false"><span class="stat-icon stat-orange" aria-hidden="true">!</span><div><small>Chưa có lịch thi tốt nghiệp</small><strong id="missingExamCount-graduation">—</strong><em>Xem danh sách →</em></div></button></article>
+      <article class="missing-exam-stat manager-only hidden" id="missingExamCard-exam"><button type="button" aria-controls="missingExamPanel" aria-expanded="false"><span class="stat-icon stat-red" aria-hidden="true">!</span><div><small>Chưa có lịch thi sát hạch</small><strong id="missingExamCount-exam">—</strong><em>Xem danh sách →</em></div></button></article>
       <article><span class="stat-icon stat-violet">◷</span><div><small>Lịch hôm nay</small><strong id="todayCount">0</strong><em>Đang diễn ra</em></div></article>
+    </section>
+
+    <section id="missingExamPanel" class="missing-exam-panel hidden" aria-labelledby="missingExamHeading">
+      <div class="panel-head"><div><h2 id="missingExamHeading">Học viên chưa có lịch thi</h2><p>Kiểm tra lịch theo khóa, lịch cá nhân và lịch thi lại.</p></div><div class="missing-exam-heading-actions"><span id="missingExamResultCount" aria-live="polite"></span><button id="missingExamClose" type="button">Đóng danh sách</button></div></div>
+      <div class="missing-exam-filters"><label>Tìm học viên<input id="missingExamSearch" placeholder="Họ tên, mã học viên…"></label><label>Hạng đào tạo<select id="missingExamRank"></select></label><label>Khóa học<select id="missingExamCourse"></select></label><label>Tình trạng<select id="missingExamMode"><option value="missing">Chưa có lịch / cần thi lại</option><option value="review">Quá ngày, chưa có kết quả</option></select></label></div>
+      <p class="missing-exam-review" id="missingExamReviewCount"></p><div id="missingExamResults" class="missing-exam-results"></div>
     </section>
 
     <section id="trainingRequests" class="request-panel admin-only hidden">
@@ -264,6 +272,6 @@
 
   <div id="loading" class="loading hidden" role="status" aria-live="polite">Đang xử lý…</div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/schedule.js?v=exam-attempt-20261127"></script>
+  <script type="module" src="/schedule.js?v=missing-exam-20261203"></script>
 </body>
 </html>
