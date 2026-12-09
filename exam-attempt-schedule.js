@@ -1,5 +1,6 @@
 import {studentRpc} from "./student-rpc-client.js";
 import {SCHEDULE_FIELDS,isMotorcycleLicense} from "./schedule-data.js";
+import "./exam-dialog-readable.css";
 
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -41,8 +42,12 @@ export function createExamScheduleManager({me,students,token,onReload}){
   host.innerHTML=`
     <form id="examAttemptForm">
       <div class="dialog-head"><div><p>LỊCH THI VÀ THI LẠI</p><h2 id="examAttemptTitle">Lập lịch thi</h2></div><button class="dialog-close" type="button" aria-label="Đóng">×</button></div>
-      <div class="exam-form-grid">
-        <label class="exam-wide">Học viên<select id="examAttemptStudent" required></select></label>
+      <div class="exam-body"><div class="exam-form-grid">
+        <section class="exam-student-picker exam-wide" aria-label="Chọn học viên">
+          <div class="exam-student-fields"><label>Tìm học viên<input id="examAttemptSearch" type="search" placeholder="Nhập họ tên, mã hoặc khóa học…" autocomplete="off" aria-controls="examAttemptMatches"></label><label>Học viên đang chọn<select id="examAttemptStudent" required></select></label></div>
+          <p id="examAttemptSearchHint" class="exam-student-hint" aria-live="polite">Nhập tên hoặc mã để tìm nhanh học viên.</p>
+          <div id="examAttemptMatches" class="exam-student-results" hidden></div>
+        </section>
         <label>Loại kỳ thi<select id="examAttemptType" required><option value="graduation">🎓 Thi tốt nghiệp</option><option value="exam">🏁 Thi sát hạch</option></select></label>
         <div class="exam-counter"><small>ĐỢT THI</small><strong id="examAttemptNumber">Lần 1</strong><span id="examAttemptTip">Tự động đánh số theo lịch sử.</span></div>
         <label>Ngày và giờ thi<input type="datetime-local" id="examAttemptStartsAt" required></label>
@@ -52,7 +57,7 @@ export function createExamScheduleManager({me,students,token,onReload}){
         <label class="exam-wide">Ghi chú<textarea id="examAttemptNote" rows="2" maxlength="1000" placeholder="Giấy tờ cần mang theo, thời gian tập trung…"></textarea></label>
       </div>
       <section class="exam-history"><strong>Lịch sử thi của học viên</strong><div id="examAttemptHistory"></div></section>
-      <p id="examAttemptError" class="form-error" role="alert"></p>
+      <p id="examAttemptError" class="form-error" role="alert"></p></div>
       <div class="dialog-actions"><button type="button" class="dialog-close">Hủy</button><button id="examAttemptSave" type="submit" class="primary">Lưu lịch thi</button></div>
     </form>`;
   document.body.append(host);
@@ -67,6 +72,15 @@ export function createExamScheduleManager({me,students,token,onReload}){
   const getRecords=(id,type)=>records.filter(r=>String(r.student_id)===String(id)&&r.exam_type===type).sort((a,b)=>Number(a.attempt_no)-Number(b.attempt_no));
   function eligibleStudents(){
     return students.filter(s=>s&&s.id&&s.deleted_at==null);
+  }
+  const searchText=value=>String(value??"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d");
+  function renderStudentMatches(){
+    const input=$("examAttemptSearch"), box=$("examAttemptMatches"), hint=$("examAttemptSearchHint"), query=searchText(input.value);
+    box.hidden=!query||Boolean(currentRecord);
+    if(box.hidden){box.innerHTML="";hint.textContent=currentRecord?"Đang chỉnh sửa lịch thi đã lưu.":"Nhập tên hoặc mã để tìm nhanh học viên.";return}
+    const matches=eligibleStudents().filter(s=>searchText([s.name,s.student_code,s.course,s.license_class].join(" ")).includes(query));
+    hint.textContent=matches.length+" học viên phù hợp"+(matches.length>40?" · hiển thị 40 kết quả đầu":"")+". Nhấn vào tên để chọn.";
+    box.innerHTML=matches.length?matches.slice(0,40).map(s=>'<button type="button" data-pick-student="'+esc(s.id)+'"><span><b>'+esc(s.name)+'</b><small>'+esc([s.student_code,s.license_class,s.course].filter(Boolean).join(" · "))+'</small></span><span aria-hidden="true">›</span></button>').join(""):'<p>Không tìm thấy học viên phù hợp.</p>';
   }
   function updateTypes(){
     const student=eligibleStudents().find(s=>String(s.id)===$("examAttemptStudent").value);
@@ -109,18 +123,29 @@ export function createExamScheduleManager({me,students,token,onReload}){
     setValue("examAttemptResult",record?.result||"scheduled");
     setValue("examAttemptNote",record?.note||"");
     $("examAttemptStudent").disabled=Boolean(record);
+    $("examAttemptSearch").disabled=Boolean(record);
+    renderStudentMatches();
     $("examAttemptType").disabled=Boolean(record);
     $("examAttemptTitle").textContent=record?"Cập nhật kết quả / lịch thi":"Lập lịch thi và thi lại";
     renderHistory();
     for(const item of [...$("examFailedParts").querySelectorAll("input")])item.checked=(record?.failed_parts||[]).includes(item.value);
-    host.showModal();
+    if(!host.open)host.showModal();
   }
   async function load(){
     try{records=await fetchExamAttempts(token,null);available=true;return records}
     catch(error){available=false;console.warn("[exam-attempt] API chưa sẵn sàng",error);if($("openExamAttemptBtn"))$("openExamAttemptBtn").title="Cần cập nhật cơ sở dữ liệu lịch thi";return []}
   }
   function refresh(){return records}
-  $("examAttemptStudent").onchange=()=>{currentRecord=null;renderHistory()};
+  $("examAttemptSearch").oninput=renderStudentMatches;
+  $("examAttemptSearch").onkeydown=event=>{
+    if(event.key==="Enter"){event.preventDefault();const matches=$("examAttemptMatches").querySelectorAll("[data-pick-student]");if(! $("examAttemptMatches").hidden&&matches.length===1)matches[0].click()}
+  };
+  $("examAttemptMatches").onclick=event=>{
+    const id=event.target.closest("[data-pick-student]")?.dataset.pickStudent;
+    if(!id||currentRecord||!eligibleStudents().some(s=>String(s.id)===id))return;
+    setValue("examAttemptStudent",id);setValue("examAttemptSearch","");renderStudentMatches();renderHistory();$("examAttemptStudent").focus();
+  };
+  $("examAttemptStudent").onchange=()=>{currentRecord=null;setValue("examAttemptSearch","");renderStudentMatches();renderHistory()};
   $("examAttemptType").onchange=()=>{currentRecord=null;renderHistory()};
   $("examAttemptResult").onchange=()=>{$("examFailedPartsBox").hidden=$("examAttemptResult").value!=="failed"||$("examAttemptType").value!=="exam"};
   $("examAttemptHistory").onclick=event=>{
