@@ -1,4 +1,5 @@
 import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
+import {authenticateUnified,managerLoginIdentity,loginDestination} from "./login-flow.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
 import {studentRpc as assistantReadRpc} from "./student-rpc-client.js";
 import {managerNotifications,markNoticesRead,readNoticeIds} from "./account-notifications.js";
@@ -145,7 +146,7 @@ function publishAdminAssistantContext(){
   window.dispatchEvent(new CustomEvent("thaydat:admin-context"));
 }
 
-async function boot(){
+async function boot(freshManager=null){
   if(!token)return showLogin();
   try{
     if(authKind==="student"||authKind==="public_theory"){
@@ -153,7 +154,10 @@ async function boot(){
       authKind=me.role==="public_theory"?"public_theory":"student";
       return location.replace(authKind==="public_theory"?"/600-cau-hoi.html":"/hoc-vien.html");
     }
-    try{me=await rpc("app_me",{p_token:token})}
+    // Only a fresh, complete identity returned by the successful login RPC may
+    // bypass a second app_me call. Restored sessions still require validation.
+    if(freshManager)me=freshManager;
+    else try{me=await rpc("app_me",{p_token:token})}
     catch{
       me=await rpc("app_student_me",{p_token:token});
       authKind=me.role==="public_theory"?"public_theory":"student";
@@ -205,18 +209,14 @@ $("loginForm").onsubmit=async e=>{
   e.preventDefault();$("loginError").textContent="";$("loginBtn").disabled=true;$("loginBtn").setAttribute("aria-busy","true");$("loginBtn").querySelector("span").textContent="Đang đăng nhập…";
   try{
     const username=$("username").value.trim(),remember=$("rememberLogin").checked;
-    let x;
-    try{x=await rpc("app_login",{p_username:username,p_password:$("password").value});authKind="manager"}
-    catch(managerError){
-      try{x=await rpc("app_student_login",{p_username:username,p_password:$("password").value});authKind=x.role==="public_theory"?"public_theory":"student"}
-      catch(studentError){
-        if(/app_student_login|schema cache|PGRST202/i.test(errText(studentError)))throw managerError;
-        throw studentError;
-      }
-    }
-    token=x.token;saveAuth(remember);
+    const result=await authenticateUnified(username,$("password").value,rpc);
+    token=result.token;authKind=result.kind;saveAuth(remember);
     if(remember)localStorage.setItem("hv_saved_user",username);else localStorage.removeItem("hv_saved_user");
-    await boot();
+    const destination=loginDestination(authKind);
+    // The learner/theory page validates the token itself before loading data.
+    // Do not repeat app_student_me here after a successful login.
+    if(destination)return location.replace(destination);
+    await boot(managerLoginIdentity(result));
   }
   catch(err){$("loginError").textContent=errText(err)}
   finally{$("loginBtn").disabled=false;$("loginBtn").removeAttribute("aria-busy");$("loginBtn").querySelector("span").textContent="Đăng nhập"}
@@ -260,16 +260,23 @@ async function loadStudents(){
     students=await rpc("app_list_students",{p_token:token,p_owner_id:me.role==="admin"?($("ownerFilter").value||null):null})||[];
     assistantStudentsReady=Array.isArray(students);
     await nextPaint();
-    try{trainingRequests=await rpc("app_list_training_requests",{p_token:token,p_student_id:null})||[]}
-    catch(error){if(!/app_list_training_requests|schema cache|PGRST202/i.test(error?.message||""))throw error;trainingRequests=[]}
+    const [requestsResult]=await Promise.allSettled([
+      rpc("app_list_training_requests",{p_token:token,p_student_id:null}),
+      me.role==="admin"?loadTheoryProgress():Promise.resolve(),
+      loadServerNotifications()
+    ]);
+    if(requestsResult.status==="fulfilled")trainingRequests=requestsResult.value||[];
+    else{
+      const error=requestsResult.reason;
+      if(!/app_list_training_requests|schema cache|PGRST202/i.test(error?.message||""))throw error;
+      trainingRequests=[];
+    }
     const requestsByStudent=new Map();
     for(const request of trainingRequests){
       const key=String(request.student_id),items=requestsByStudent.get(key)||[];
       items.push(request);requestsByStudent.set(key,items);
     }
     students.forEach(student=>student.training_requests=requestsByStudent.get(String(student.id))||[]);
-    if(me.role==="admin")await loadTheoryProgress();
-    await loadServerNotifications();
     safeRender("renderStudents-final",renderStudents);
     if(me.role==="admin"&&students.length&&!Object.prototype.hasOwnProperty.call(students[0],"online_status")&&!sessionStorage.getItem("progress_sql_warning")){sessionStorage.setItem("progress_sql_warning","1");alert("Cơ sở dữ liệu chưa có đủ các mục tiến độ. Admin cần chạy file CAP-NHAT-TIEN-DO.sql trong Supabase SQL Editor.")}
   }

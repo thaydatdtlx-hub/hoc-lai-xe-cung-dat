@@ -7,7 +7,7 @@ const LARGE_BODY_LIMITS=new Map([
   ["app_admin_save_training_slot_audience",200000]
 ]);
 const ALLOWED=new Set([
-  "app_student_login","app_login","app_me","app_list_students","app_list_users","app_list_student_accounts",
+  "app_unified_login","app_student_login","app_login","app_me","app_list_students","app_list_users","app_list_student_accounts",
   "app_admin_list_public_theory_accounts","app_admin_list_course_schedules","app_admin_save_course_schedule","app_admin_delete_course_schedule",
   "app_list_deleted_students","app_list_audit_logs","app_list_student_payments","app_list_attendance_records","app_admin_list_theory_progress",
   "app_list_training_hour_targets","app_student_portal","app_student_me","app_student_update_profile","app_student_logout","app_logout",
@@ -37,6 +37,34 @@ async function pushConfig(res){
   }catch{return res.status(503).json({configured:false,publicKey:""})}
   finally{clearTimeout(timer)}
 }
+// Single browser round trip for the shared login form. Keep the original
+// manager-first precedence and use the student RPC only on a definitive
+// credential rejection, never after a timeout or an ambiguous response.
+async function loginRpc(fn,body){
+  const response=await upstream(fn,JSON.stringify(body));
+  const data=await response.json().catch(()=>null);
+  return {ok:response.ok,status:response.status,data};
+}
+function credentialRejected(result){
+  return result.status===400&&result.data?.code==="P0001"&&
+    result.data?.message==="Tên đăng nhập hoặc mật khẩu không đúng.";
+}
+function sendLoginResult(res,result,kind){
+  if(!result.ok)return res.status(result.status).json(result.data||{message:"Không thể đăng nhập."});
+  if(typeof result.data?.token!=="string"||!result.data.token)return res.status(502).json({message:"Máy chủ chưa trả phiên đăng nhập. Vui lòng thử lại."});
+  return res.status(200).json({...result.data,kind});
+}
+async function unifiedLogin(body,res){
+  const {p_username,p_password}=body;
+  if(typeof p_username!=="string"||typeof p_password!=="string"||!p_username.trim()||!p_password)return res.status(400).json({message:"Vui lòng nhập tên đăng nhập và mật khẩu."});
+  const params={p_username,p_password};
+  const manager=await loginRpc("app_login",params);
+  if(manager.ok)return sendLoginResult(res,manager,"manager");
+  if(!credentialRejected(manager))return sendLoginResult(res,manager,"manager");
+  const learner=await loginRpc("app_student_login",params);
+  if(learner.ok&&!["student","public_theory"].includes(learner.data?.role))return res.status(502).json({message:"Máy chủ chưa trả loại tài khoản hợp lệ. Vui lòng thử lại."});
+  return sendLoginResult(res,learner,learner.data?.role==="public_theory"?"public_theory":"student");
+}
 export default async function handler(req,res){
   res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, max-age=0");res.setHeader("Content-Type","application/json; charset=utf-8");res.setHeader("X-Student-RPC","same-origin-v4");
   if(req.method==="GET"&&String(req.query?.push||"")==="1")return pushConfig(res);
@@ -45,6 +73,6 @@ export default async function handler(req,res){
   const incoming=parsedBody(req),fn=String(incoming.fn||"");if(!ALLOWED.has(fn))return res.status(400).json({error:"RPC not allowed"});
   const body=incoming.body&&typeof incoming.body==="object"?incoming.body:{},serializedBody=JSON.stringify(body),limit=bodyLimit(fn);
   if(serializedBody.length>limit)return res.status(413).json({error:"Request too large",message:largeRequestMessage(fn),maxChars:limit});
-  try{const timeoutMs=serializedBody.length>DEFAULT_MAX_BODY_CHARS?15000:8000,response=await upstream(fn,serializedBody,timeoutMs),text=await response.text();if(!response.ok)console.warn("[student-rpc] upstream rejected",{fn,status:response.status});res.status(response.status);try{return res.json(text?JSON.parse(text):null)}catch{return res.send(text)}}
+  try{if(fn==="app_unified_login")return await unifiedLogin(body,res);const timeoutMs=serializedBody.length>DEFAULT_MAX_BODY_CHARS?15000:8000,response=await upstream(fn,serializedBody,timeoutMs),text=await response.text();if(!response.ok)console.warn("[student-rpc] upstream rejected",{fn,status:response.status});res.status(response.status);try{return res.json(text?JSON.parse(text):null)}catch{return res.send(text)}}
   catch(error){const timeout=error?.name==="AbortError";console.error("[student-rpc] upstream unavailable",{fn,timeout});return res.status(timeout?504:502).json({error:timeout?"Upstream timeout":"Upstream unavailable"})}
 }
