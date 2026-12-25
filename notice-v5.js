@@ -170,8 +170,8 @@ export function createLegacyNoticeViewer({getRecipientName=()=>""}={}){
   // Keep the existing destination/action available inside the detail, including booking links.
   const host=popup.querySelector(".hv5-location");
   if(notice.href){try{
-   const u=new URL(notice.href,location.href);
-   if(u.protocol==="https:"||u.origin===location.origin&&u.protocol==="http:"){
+   const u=new URL(notice.href,document.baseURI);
+   if(u.protocol==="https:"||u.origin===new URL(document.baseURI).origin&&u.protocol==="http:"){
     const link=el("a","hv5-map",notice.action||"Xem chi tiết");
     link.href=u.href;host.hidden=false;host.append(link);
    }
