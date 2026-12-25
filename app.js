@@ -1,5 +1,6 @@
 import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
-import {authenticateUnified,managerLoginIdentity,loginDestination} from "./login-flow.js";
+import {authenticateUnified,managerLoginIdentity,loginDestination,restoredLearnerDestination,isStoredManager} from "./login-flow.js";
+import {hydrateDashboard} from "./dashboard-startup.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
 import {studentRpc as assistantReadRpc} from "./student-rpc-client.js";
 import {managerNotifications,markNoticesRead,readNoticeIds} from "./account-notifications.js";
@@ -65,6 +66,7 @@ function progressHtml(s){
 }
 
 let assistantStudentsReady=false,assistantScheduleCache=null,assistantSchedulePending=null,assistantPaymentCache=null;
+let startupHydrating=false;
 async function refreshAssistantSchedule(){
   if(!token||me?.role!=="admin"||me?.force_change_password)return false;
   if(assistantScheduleCache&&Date.now()-assistantScheduleCache.fetchedAt<30000)return true;
@@ -149,6 +151,10 @@ function publishAdminAssistantContext(){
 async function boot(freshManager=null){
   if(!token)return showLogin();
   try{
+    // A stored learner kind is only a routing hint. The destination still
+    // validates the token via app_student_me before showing protected data.
+    const restoredDestination=restoredLearnerDestination(authKind,token);
+    if(restoredDestination)return location.replace(restoredDestination);
     if(authKind==="student"||authKind==="public_theory"){
       me=await rpc("app_student_me",{p_token:token});
       authKind=me.role==="public_theory"?"public_theory":"student";
@@ -158,20 +164,20 @@ async function boot(freshManager=null){
     // bypass a second app_me call. Restored sessions still require validation.
     if(freshManager)me=freshManager;
     else try{me=await rpc("app_me",{p_token:token})}
-    catch{
+    catch(error){
+      // A known manager token cannot be a learner token. Keep the legacy
+      // fallback for sessions with an unknown account kind only.
+      if(isStoredManager(authKind,token))throw error;
       me=await rpc("app_student_me",{p_token:token});
       authKind=me.role==="public_theory"?"public_theory":"student";
       return location.replace(authKind==="public_theory"?"/600-cau-hoi.html":"/hoc-vien.html");
     }
     if(!me?.id)throw new Error("Phiên đăng nhập hết hạn");
     authKind="manager";
+    startupHydrating=true;
     showApp();
     await nextPaint();
-    await loadStudents();
-    if(me.role==="admin"){
-      await Promise.allSettled([loadUsers(),loadStudentAccounts(),loadPublicTheoryAccounts(),loadOperations(),loadPaymentFeature(),loadAttendanceFeature()]);
-      renderStudents();
-    }
+    await loadDashboardStartup();
     notificationTimer=setInterval(async()=>{
       if(document.visibilityState!=="visible")return;
       await loadServerNotifications();renderAccountNotifications();
@@ -179,7 +185,7 @@ async function boot(freshManager=null){
     if(me.force_change_password)openForcedPassword();
   }catch(err){clearAuth();showLogin();if(err?.message)$("loginError").textContent=err.message}
 }
-function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";assistantStudentsReady=false;assistantScheduleCache=null;assistantSchedulePending=null;assistantPaymentCache=null;delete window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__;delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;delete window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
+function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";startupHydrating=false;assistantStudentsReady=false;assistantScheduleCache=null;assistantSchedulePending=null;assistantPaymentCache=null;delete window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__;delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;delete window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
 function saveAuth(remember){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}const store=remember?localStorage:sessionStorage;store.setItem("hv_token",token);store.setItem("hv_auth_kind",authKind)}
 function releaseAuthFirstPaint(){document.documentElement.classList.remove("auth-restoring")}
 function showLogin(){
@@ -255,32 +261,76 @@ $("publicRegisterForm").onsubmit=async event=>{
 };
 $("logoutBtn").onclick=async()=>{busy(true);try{await window.hvDisablePhonePush?.(token)}catch{}try{await rpc("app_logout",{p_token:token})}catch{}clearAuth();location.reload()};
 
+async function loadStudentList(){
+  const rows=await rpc("app_list_students",{p_token:token,p_owner_id:me.role==="admin"?($("ownerFilter").value||null):null})||[];
+  if(!Array.isArray(rows))throw new Error("Dữ liệu học viên không hợp lệ. Vui lòng tải lại trang.");
+  students=rows;assistantStudentsReady=true;
+}
+async function loadStudentDetails(){
+  const [requestsResult]=await Promise.allSettled([
+    rpc("app_list_training_requests",{p_token:token,p_student_id:null}),
+    me.role==="admin"?loadTheoryProgress():Promise.resolve(),
+    loadServerNotifications()
+  ]);
+  if(requestsResult.status==="fulfilled")trainingRequests=requestsResult.value||[];
+  else{
+    const error=requestsResult.reason;
+    if(!/app_list_training_requests|schema cache|PGRST202/i.test(error?.message||""))throw error;
+    trainingRequests=[];
+  }
+  const requestsByStudent=new Map();
+  for(const request of trainingRequests){
+    const key=String(request.student_id),items=requestsByStudent.get(key)||[];
+    items.push(request);requestsByStudent.set(key,items);
+  }
+  students.forEach(student=>student.training_requests=requestsByStudent.get(String(student.id))||[]);
+}
+function checkStudentProgressSchema(){
+  if(me.role==="admin"&&students.length&&!Object.prototype.hasOwnProperty.call(students[0],"online_status")&&!sessionStorage.getItem("progress_sql_warning")){sessionStorage.setItem("progress_sql_warning","1");alert("Cơ sở dữ liệu chưa có đủ các mục tiến độ. Admin cần chạy file CAP-NHAT-TIEN-DO.sql trong Supabase SQL Editor.")}
+}
 async function loadStudents(){
   try{
-    students=await rpc("app_list_students",{p_token:token,p_owner_id:me.role==="admin"?($("ownerFilter").value||null):null})||[];
-    assistantStudentsReady=Array.isArray(students);
-    await nextPaint();
-    const [requestsResult]=await Promise.allSettled([
-      rpc("app_list_training_requests",{p_token:token,p_student_id:null}),
-      me.role==="admin"?loadTheoryProgress():Promise.resolve(),
-      loadServerNotifications()
-    ]);
-    if(requestsResult.status==="fulfilled")trainingRequests=requestsResult.value||[];
-    else{
-      const error=requestsResult.reason;
-      if(!/app_list_training_requests|schema cache|PGRST202/i.test(error?.message||""))throw error;
-      trainingRequests=[];
-    }
-    const requestsByStudent=new Map();
-    for(const request of trainingRequests){
-      const key=String(request.student_id),items=requestsByStudent.get(key)||[];
-      items.push(request);requestsByStudent.set(key,items);
-    }
-    students.forEach(student=>student.training_requests=requestsByStudent.get(String(student.id))||[]);
-    safeRender("renderStudents-final",renderStudents);
-    if(me.role==="admin"&&students.length&&!Object.prototype.hasOwnProperty.call(students[0],"online_status")&&!sessionStorage.getItem("progress_sql_warning")){sessionStorage.setItem("progress_sql_warning","1");alert("Cơ sở dữ liệu chưa có đủ các mục tiến độ. Admin cần chạy file CAP-NHAT-TIEN-DO.sql trong Supabase SQL Editor.")}
+    await loadStudentList();await nextPaint();await loadStudentDetails();
+    safeRender("renderStudents-final",renderStudents);checkStudentProgressSchema();
+  }catch(err){toast(errText(err))}
+}
+// Fetch only the trash count shown on the dashboard, not 250 audit records.
+// Opening Operations still loads the complete current trash and audit data.
+async function loadTrashCounter(){
+  try{
+    const rows=await rpc("app_list_deleted_students",{p_token:token})||[];
+    if(operationsReady)return;
+    const count=Array.isArray(rows)?rows.length:0;
+    $("trashToolbarCount").textContent=count?count+" hồ sơ có thể khôi phục":"An toàn dữ liệu";
+  }catch{}
+}
+async function loadDashboardStartup(){
+  const admin=me.role==="admin";
+  let listLoaded=false;
+  try{
+    const {secondary}=await hydrateDashboard({
+      loadCore:loadStudentList,
+      // Manager roster/account state and the payment feature remain part of
+      // the first phase so editing/import cannot use an unverified paid field.
+      critical:admin?[loadUsers,loadStudentAccounts,loadPaymentFeature]:[],
+      onPrimaryReady:results=>{
+        listLoaded=results[0].status==="fulfilled";
+        if(!listLoaded){toast(errText(results[0].reason));return}
+        safeRender("renderStudents-first",()=>renderStudents({searchOnly:true}));
+        safeRender("renderFinance-first",renderFinanceDashboard);
+      },
+      paint:nextPaint,
+      extras:[()=>listLoaded?loadStudentDetails():Promise.resolve(),
+        ...(admin?[loadAttendanceFeature,loadTrashCounter]:[])]
+    });
+    if(secondary[0]?.status==="rejected")toast(errText(secondary[0].reason));
+  }finally{
+    startupHydrating=false;
+    if(listLoaded){safeRender("renderStudents-final",renderStudents);checkStudentProgressSchema()}
+    else $("studentListNote").textContent="Chưa tải được danh sách học viên. Vui lòng tải lại trang.";
   }
-  catch(err){toast(errText(err))}
+  // Public theory accounts and the complete audit log are loaded on demand
+  // by their existing dialog actions. They are not needed for the dashboard.
 }
 async function loadTheoryProgress(){
   try{
@@ -294,11 +344,11 @@ async function loadTheoryProgress(){
 }
 function theoryFor(studentId){return theoryProgress.find(item=>String(item.student_id)===String(studentId))}
 function theoryHasStarted(item){return Number(item?.answered_count)>0||Number(item?.exam_count)>0}
-function theoryProgressHtml(student){
-  const account=studentAccounts.find(item=>item.student_id===String(student.id));
+function theoryProgressHtml(student,account,item){
+  if(startupHydrating&&(!studentAccountsReady||!theoryProgressReady))return '<div class="theory-table-empty">Đang đồng bộ dữ liệu…</div>';
   if(!account)return'<div class="theory-table-empty">Chưa có tài khoản học viên</div>';
   if(!theoryProgressReady)return'<div class="theory-table-empty warning">Cần cập nhật CSDL tiến độ</div>';
-  const item=theoryFor(student.id),answered=Number(item?.answered_count)||0,correct=Number(item?.correct_count)||0,exams=Number(item?.exam_count)||0;
+  const answered=Number(item?.answered_count)||0,correct=Number(item?.correct_count)||0,exams=Number(item?.exam_count)||0;
   const accuracy=answered?Math.round(correct/answered*100):0;
   const bankTotal=isMotorcycleLicense(student.license_class)?250:600;
   return `<div class="theory-table-progress">
@@ -391,6 +441,7 @@ async function loadOperations(){
   }
 }
 $("operationsBtn").onclick=async()=>{
+  if(startupHydrating)return toast("Đang đồng bộ dữ liệu. Vui lòng chờ giây lát.");
   $("trashSearch").value="";$("auditSearch").value="";$("operationsDialog").showModal();busy(true);try{await loadOperations()}finally{busy(false)}
 };
 $("refreshOperationsBtn").onclick=async()=>{busy(true);try{await loadOperations();toast("Đã làm mới dữ liệu an toàn")}finally{busy(false)}};
@@ -529,25 +580,27 @@ function renderStudents({searchOnly=false}={}){
   renderStudentQuickSearch(q);
   const inStat=s=>statFilter==="all"||(statFilter==="learning"&&!isExamPassed(s.exam_status))||(statFilter==="debt"&&(Number(s.tuition_total)||0)>(Number(s.paid)||0));
   const rows=students.filter(s=>inStat(s)&&studentSearchText(s).includes(q));
+  const accountsByStudent=new Map(studentAccounts.map(item=>[String(item.student_id),item]));
+  const theoryByStudent=new Map(theoryProgress.map(item=>[String(item.student_id),item]));
   $("studentRows").innerHTML=rows.map(s=>{
-    const account=studentAccounts.find(item=>item.student_id===String(s.id));
+    const account=accountsByStudent.get(String(s.id));
     const accountButton=me.role==="admin"&&studentAccountsReady?`<button class="student-account-btn ${account?.active?"is-active":""}" data-student-account="${s.id}">${account?`Tài khoản: ${esc(account.username)}`:"＋ Tạo tài khoản"}</button>`:"";
-    return `<tr><td><div class="student-cell">${s.photo_data?`<img class="student-photo" src="${s.photo_data}" alt="Ảnh ${esc(s.name)}">`:`<span class="student-photo empty-photo">Ảnh<br>3×4</span>`}<div><span class="student-name">${esc(s.name)}</span><span class="sub">${esc(s.student_code)}${s.owner_username?` · ${esc(s.owner_username)}`:""}</span>${account?`<span class="student-login-state ${account.active?"active":"locked"}">${account.active?"Có tài khoản học viên":"Tài khoản đang khóa"}</span>`:""}</div></div></td><td>${esc(s.license_class||"—")}<span class="sub">${esc(s.course||"Chưa có khóa")}</span></td><td>${esc(s.phone||"—")}</td>${me.role==="admin"?`<td>${progressHtml(s)}</td><td>${theoryProgressHtml(s)}</td><td>${money(s.tuition_total)}<span class="sub">Đã thu ${money(s.paid)} · Còn ${money(Math.max(0,(s.tuition_total||0)-(s.paid||0)))}</span></td>`:""}<td><div class="row-actions">${accountButton}${me.role==="admin"?`<button class="attendance-row-btn" data-attendance-student="${s.id}">Điểm danh</button><button class="payment-row-btn" data-payment-student="${s.id}">Học phí / Phiếu thu</button>`:""}<button data-edit="${s.id}">Sửa</button>${me.role==="admin"&&s.photo_data?`<button data-download-photo="${s.id}">Tải ảnh</button>`:""}${me.role==="admin"?`<button class="danger" data-delete="${s.id}">Xóa</button>`:""}</div></td></tr>`;
+    return `<tr><td><div class="student-cell">${s.photo_data?`<img class="student-photo" loading="lazy" decoding="async" src="${s.photo_data}" alt="Ảnh ${esc(s.name)}">`:`<span class="student-photo empty-photo">Ảnh<br>3×4</span>`}<div><span class="student-name">${esc(s.name)}</span><span class="sub">${esc(s.student_code)}${s.owner_username?` · ${esc(s.owner_username)}`:""}</span>${account?`<span class="student-login-state ${account.active?"active":"locked"}">${account.active?"Có tài khoản học viên":"Tài khoản đang khóa"}</span>`:""}</div></div></td><td>${esc(s.license_class||"—")}<span class="sub">${esc(s.course||"Chưa có khóa")}</span></td><td>${esc(s.phone||"—")}</td>${me.role==="admin"?`<td>${progressHtml(s)}</td><td>${theoryProgressHtml(s,account,theoryByStudent.get(String(s.id)))}</td><td>${money(s.tuition_total)}<span class="sub">Đã thu ${money(s.paid)} · Còn ${money(Math.max(0,(s.tuition_total||0)-(s.paid||0)))}</span></td>`:""}<td><div class="row-actions">${accountButton}${me.role==="admin"?`<button class="attendance-row-btn" data-attendance-student="${s.id}">Điểm danh</button><button class="payment-row-btn" data-payment-student="${s.id}">Học phí / Phiếu thu</button>`:""}<button data-edit="${s.id}">Sửa</button>${me.role==="admin"&&s.photo_data?`<button data-download-photo="${s.id}">Tải ảnh</button>`:""}${me.role==="admin"?`<button class="danger" data-delete="${s.id}">Xóa</button>`:""}</div></td></tr>`;
   }).join("");
   $("empty").classList.toggle("hidden",rows.length>0);$("resultCount").textContent=`${rows.length} học viên`;
   $("totalStudents").textContent=students.length;
   $("learningStudents").textContent=students.filter(s=>!isExamPassed(s.exam_status)).length;
   $("debtStudents").textContent=students.filter(s=>(s.tuition_total||0)>(s.paid||0)).length;
-  if(!searchOnly){
+  if(!searchOnly&&!startupHydrating){
   safeRender("renderTheoryDashboard",renderTheoryDashboard);
   safeRender("renderFinanceDashboard",renderFinanceDashboard);
   safeRender("renderAttendanceDashboard",renderAttendanceDashboard);
   safeRender("renderEarlyWarnings",renderEarlyWarnings);
   }
   const labels={all:["Danh sách tất cả học viên","Toàn bộ hồ sơ đang quản lý"],learning:["Học viên đang học","Các học viên chưa đậu kỳ thi sát hạch"],debt:["Học viên còn nợ học phí","Các hồ sơ có số tiền đã thu thấp hơn tổng học phí"]};
-  $("studentListTitle").textContent=labels[statFilter][0];$("studentListNote").textContent=labels[statFilter][1];
+  $("studentListTitle").textContent=labels[statFilter][0];$("studentListNote").textContent=labels[statFilter][1]+(startupHydrating?" · Đang đồng bộ dữ liệu bổ sung…":"");
   document.querySelectorAll("[data-stat-filter]").forEach(card=>{const active=card.dataset.statFilter===statFilter;card.classList.toggle("active",active);card.setAttribute("aria-pressed",String(active))});
-  if(!searchOnly)safeRender("renderAccountNotifications",renderAccountNotifications);
+  if(!searchOnly&&!startupHydrating)safeRender("renderAccountNotifications",renderAccountNotifications);
 }
 function warningIcon(type){return{attendance:"✓",theory:"600",finance:"₫",profile:"▤",schedule:"▣",training:"◷"}[type]||"!"}
 function warningTypeLabel(type){return{attendance:"Chuyên cần",theory:"Lý thuyết",finance:"Học phí",profile:"Hồ sơ",schedule:"Lịch thi",training:"Giờ đào tạo"}[type]||"Cảnh báo"}
@@ -693,6 +746,7 @@ async function loadPaymentHistory(studentId=null){
   renderPaymentLedger();
 }
 async function openPaymentLedger(student=null){
+  if(startupHydrating)return toast("Đang đồng bộ dữ liệu học phí. Vui lòng chờ giây lát.");
   if(!paymentsReady){
     await loadPaymentFeature();
     if(!paymentsReady)return alert("Để kích hoạt Sổ thu và Phiếu thu, hãy chạy file CAP-NHAT-LICH-SU-HOC-PHI-PHIEU-THU.sql trong Supabase SQL Editor.");
@@ -774,6 +828,7 @@ async function loadAttendanceRecords(studentId=null){
   attendanceViewRecords=await rpc("app_list_attendance_records",{p_token:token,p_student_id:studentId||null,p_from:null,p_to:null})||[];renderAttendanceLedger();
 }
 async function openAttendance(student=null){
+  if(startupHydrating)return toast("Đang đồng bộ dữ liệu điểm danh. Vui lòng chờ giây lát.");
   if(!attendanceReady){await loadAttendanceFeature();if(!attendanceReady)return alert("Để kích hoạt Điểm danh và Báo cáo Admin, hãy chạy file CAP-NHAT-DIEM-DANH-BAO-CAO.sql trong Supabase SQL Editor.")}
   $("attendanceStudentSelect").innerHTML='<option value="">Tất cả học viên</option>'+students.map(item=>`<option value="${item.id}">${esc(item.student_code)} · ${esc(item.name)}</option>`).join("");$("attendanceStudentSelect").value=student?.id||"";resetAttendanceForm();$("attendanceDialog").showModal();busy(true);
   try{await loadAttendanceRecords(student?.id||null)}catch(error){$("attendanceError").textContent=errText(error)}finally{busy(false)}
@@ -872,6 +927,7 @@ function syncStudentLicenseFields(){
 function showPhoto(value=""){currentPhoto=value||"";$("photoPreview").src=currentPhoto;$("photoPreview").classList.toggle("hidden",!currentPhoto);$("photoPlaceholder").classList.toggle("hidden",Boolean(currentPhoto))}
 async function compressPhoto(file){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const ratio=img.width/img.height;if(Math.abs(ratio-.75)>.045){URL.revokeObjectURL(url);return reject(new Error("Ảnh không đúng tỷ lệ 3×4. Vui lòng chọn ảnh dọc 3×4 nền trắng."))}const check=document.createElement("canvas"),cw=180,ch=240;check.width=cw;check.height=ch;const cx=check.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cw,ch);const p=cx.getImageData(0,0,cw,ch).data;let white=0,total=0;for(let y=0;y<ch*.72;y+=3)for(let x=0;x<cw;x+=3)if(y<ch*.18||x<cw*.1||x>cw*.9){const i=(y*cw+x)*4,totalPixel=p[i]+p[i+1]+p[i+2];total++;if(totalPixel>690&&Math.max(p[i],p[i+1],p[i+2])-Math.min(p[i],p[i+1],p[i+2])<32)white++}if(!total||white/total<.58){URL.revokeObjectURL(url);return reject(new Error("Ảnh chưa đạt yêu cầu nền trắng. Vui lòng chọn ảnh thẻ 3×4 có nền trắng rõ ràng."))}const canvas=document.createElement("canvas");canvas.width=450;canvas.height=600;canvas.getContext("2d").drawImage(img,0,0,450,600);URL.revokeObjectURL(url);resolve(canvas.toDataURL("image/jpeg",.82))};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Không đọc được file ảnh"))};img.src=url})}
 function openStudent(s=null){
+  if(startupHydrating)return toast("Đang đồng bộ hồ sơ. Vui lòng chờ giây lát trước khi chỉnh sửa.");
   const schedule=parseScheduleFromNotes(s?.notes||"")||{dates:{}};
   $("studentForm").reset();$("studentError").textContent="";$("studentId").value=s?.id||"";$("studentTitle").textContent=s?"Sửa thông tin học viên":"Thêm học viên";
   $("name").value=s?.name||"";$("dob").value=s?.date_of_birth||"";$("cccd").value=s?.cccd||"";$("phone").value=s?.phone||"";$("course").value=s?.course||"";$("tuitionTotal").value=s?.tuition_total||"";$("paid").value=s?.paid||"";$("address").value=s?.address||"";$("notes").value=stripScheduleFromNotes(s?.notes||"");$("onlineStart").value=String(schedule.dates?.online_start||"").slice(0,10);$("onlineEnd").value=String(schedule.dates?.online_end||"").slice(0,10);$("photoFile").value="";showPhoto(s?.photo_data||"");
@@ -892,6 +948,7 @@ $("studentRows").onclick=async e=>{
   if(attendance)return openAttendance(students.find(s=>String(s.id)===String(attendance)));
   if(download&&me.role==="admin"){const s=students.find(x=>x.id===download);if(!s?.photo_data)return toast("Học viên chưa có ảnh thẻ");const a=document.createElement("a"),safe=normalize(s.name).replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"hoc-vien";a.href=s.photo_data;a.download=`anh-the-3x4-${safe}.jpg`;document.body.appendChild(a);a.click();a.remove();return}
   if(edit)return openStudent(students.find(s=>s.id===edit));
+  if(del&&startupHydrating)return toast("Đang đồng bộ hồ sơ. Vui lòng chờ giây lát trước khi xóa.");
   if(del&&!operationsReady){await loadOperations();if(!operationsReady)return toast("Cần chạy file SQL Thùng rác trước khi xóa học viên.")}
   if(del&&confirm("Chuyển học viên này vào Thùng rác? Admin có thể khôi phục lại sau.")){
     busy(true);try{await rpc("app_delete_student",{p_token:token,p_student_id:del});toast("Đã chuyển học viên vào Thùng rác");await loadStudents()}catch(err){toast(errText(err))}finally{busy(false)}
@@ -1589,7 +1646,7 @@ $("exportBtn").onclick=async()=>{
   }catch(err){alert(errText(err))}
   finally{$("exportBtn").disabled=false}
 };
-$("importBtn").onclick=()=>{$("dataFile").value="";$("dataFile").click()};
+$("importBtn").onclick=()=>{if(startupHydrating)return toast("Đang đồng bộ dữ liệu. Vui lòng chờ giây lát trước khi nhập Excel.");$("dataFile").value="";$("dataFile").click()};
 $("dataFile").onchange=async e=>{
   const file=e.target.files[0];if(!file)return;busy(true);
   try{

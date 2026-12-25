@@ -7,7 +7,7 @@ const LARGE_BODY_LIMITS=new Map([
   ["app_admin_save_training_slot_audience",200000]
 ]);
 const ALLOWED=new Set([
-  "app_unified_login","app_student_login","app_login","app_me","app_list_students","app_list_users","app_list_student_accounts",
+  "app_unified_login","app_public_site_config","app_student_login","app_login","app_me","app_list_students","app_list_users","app_list_student_accounts",
   "app_admin_list_public_theory_accounts","app_admin_list_course_schedules","app_admin_save_course_schedule","app_admin_delete_course_schedule",
   "app_list_deleted_students","app_list_audit_logs","app_list_student_payments","app_list_attendance_records","app_admin_list_theory_progress",
   "app_list_training_hour_targets","app_student_portal","app_student_me","app_student_update_profile","app_student_logout","app_logout",

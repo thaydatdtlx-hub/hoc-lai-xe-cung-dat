@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import handler from "../api/student-rpc.js";
-import {authenticateUnified,managerLoginIdentity,loginDestination} from "../login-flow.js";
+import {authenticateUnified,managerLoginIdentity,loginDestination,restoredLearnerDestination,isStoredManager,isDefinitiveSessionError} from "../login-flow.js";
+import {hydrateDashboard} from "../dashboard-startup.js";
 
 const realFetch=globalThis.fetch;
 const rejected={code:"P0001",message:"Tên đăng nhập hoặc mật khẩu không đúng."};
@@ -90,3 +91,68 @@ assert.ok(app.includes('else try{me=await rpc("app_me",{p_token:token})}'),"Save
 assert.ok(app.includes("if(me.force_change_password)openForcedPassword()"),"Required password change must remain");
 assert.ok(app.includes("const [requestsResult]=await Promise.allSettled(["));
 console.log("Login performance: manager/staff/student/public theory, invalid credentials, forced password change, fallback and saved-session validation passed (mock RPC, no production accounts).");
+
+// Stage 2: account type remains a routing hint, not authorization.
+assert.equal(restoredLearnerDestination("student","hvstu_example"),"/hoc-vien.html");
+assert.equal(restoredLearnerDestination("public_theory","hvstu_example"),"/600-cau-hoi.html");
+assert.equal(restoredLearnerDestination("admin","hvstu_example"),null);
+assert.equal(restoredLearnerDestination("student","legacy-session"),null);
+assert.equal(restoredLearnerDestination("student","hvmgr_example"),null);
+assert.equal(isStoredManager("manager","hvmgr_example"),true);
+assert.equal(isStoredManager("manager","hvstu_example"),false);
+assert.equal(isDefinitiveSessionError(new Error("Phiên đăng nhập không hợp lệ hoặc đã hết hạn.")),true);
+assert.equal(isDefinitiveSessionError(new Error("Kết nối dữ liệu quá thời gian.")),false);
+
+const order=[];
+let releaseCore,releaseCritical;
+const coreGate=new Promise(resolve=>{releaseCore=resolve});
+const criticalGate=new Promise(resolve=>{releaseCritical=resolve});
+const startup=hydrateDashboard({
+  loadCore:async()=>{order.push("core");await coreGate;return ["student"]},
+  critical:[async()=>{order.push("critical");await criticalGate}],
+  onPrimaryReady:results=>{assert.equal(results[0].status,"fulfilled");order.push("render-primary")},
+  paint:()=>{order.push("paint")},
+  extras:[()=>{order.push("secondary");throw new Error("optional unavailable")}]
+});
+await new Promise(setImmediate);
+assert.deepEqual(order,["core","critical"],"Core and critical reads start together");
+releaseCore();await new Promise(setImmediate);
+assert.deepEqual(order,["core","critical"],"Do not enable actions before essential data");
+releaseCritical();const phases=await startup;
+assert.deepEqual(order,["core","critical","render-primary","paint","secondary"]);
+assert.equal(phases.secondary[0].status,"rejected","Optional errors must not erase the first render");
+
+// A public configuration RPC is already publicly accessible upstream. It now
+// succeeds through the existing same-origin proxy in a single request.
+const configCalls=[];
+globalThis.fetch=async(url,options)=>{
+  configCalls.push(String(url).split("/").at(-1));
+  assert.deepEqual(JSON.parse(options.body),{});
+  return Response.json({brand_name:"demo"},{status:200});
+};
+const configResponse={statusCode:0,data:null,headers:{}};
+try{
+  const res={setHeader(k,v){configResponse.headers[k]=v;},status(code){configResponse.statusCode=code;return this;},json(data){configResponse.data=data;return this;}};
+  await handler({method:"POST",body:{fn:"app_public_site_config",body:{}}},res);
+  assert.deepEqual(configCalls,["app_public_site_config"]);
+  assert.equal(configResponse.statusCode,200);
+  assert.equal(configResponse.data.brand_name,"demo");
+  assert.match(configResponse.headers["Cache-Control"],/no-store/);
+}finally{globalThis.fetch=realFetch}
+
+const source=await readFile(new URL("../app.js",import.meta.url),"utf8");
+const boot=source.slice(source.indexOf("async function boot("),source.indexOf("function clearAuth()"));
+assert.ok(boot.includes("restoredLearnerDestination(authKind,token)"));
+assert.ok(boot.includes('rpc("app_me",{p_token:token})'),"Manager restoration still validates the token");
+const hydration=source.slice(source.indexOf("async function loadDashboardStartup("),source.indexOf("async function loadTheoryProgress("));
+assert.ok(!hydration.includes("loadOperations()"),"Complete audit log is not on the startup path");
+assert.ok(!hydration.includes("loadPublicTheoryAccounts()"),"External learner accounts load on demand");
+assert.ok(hydration.includes("loadPaymentFeature"),"Preserve payment permissions before editing");
+assert.ok(hydration.includes('renderStudents({searchOnly:true})'));
+assert.ok(source.includes('loading="lazy" decoding="async"'));
+const theorySource=await readFile(new URL("../questions.js",import.meta.url),"utf8");
+const learnerSource=await readFile(new URL("../student.js",import.meta.url),"utf8");
+assert.ok(theorySource.includes('rpc("app_student_me",{p_token:token})'));
+assert.ok(learnerSource.includes('rpc("app_student_me",{p_token:token})'));
+assert.ok(theorySource.includes('if(isDefinitiveSessionError(error))'));
+console.log("Login phase 2: public-config proxy, verified session routing, prioritized dashboard hydration, safe optional failures and deferred audit reads passed.");

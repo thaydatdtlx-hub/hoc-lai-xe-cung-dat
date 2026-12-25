@@ -1,4 +1,5 @@
 import {createExamOutbox,newExamId} from "./exam-outbox.js";
+import {isDefinitiveSessionError} from "./login-flow.js";
 import {studentRpc as examSubmissionRpc} from "./student-rpc-client.js";
 import{EXAMS,MOTORCYCLE_QUESTION_IDS,MOTORCYCLE_CRITICAL_IDS,buildExamPool}from"./exam-config.js";
 import"./ai-chat.js";
@@ -207,6 +208,12 @@ async function initStudentSync(){
     await ensureQuestions();
     syncTheoryCopy();renderHome();populateFilters();scheduleRemoteSync();
   }catch(error){
+    // An expired or revoked session must return to login. Preserve the
+    // session on network/service errors so the learner can retry.
+    if(isDefinitiveSessionError(error)){
+      for(const store of [localStorage,sessionStorage])if(store.getItem("hv_token")===token){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}
+      return location.replace("/?login=1");
+    }
     setSyncStatus("error","Chưa xác định đúng hạng GPLX");
     if(questions.length){syncTheoryCopy();renderHome()}
     toast(error?.message||"Không thể mở tiến độ tài khoản.");

@@ -49,3 +49,15 @@ export async function authenticateUnified(username,password,rpc,fetcher=globalTh
   if(!response.ok)throw new Error(errorMessage(data,"Đăng nhập chưa thành công. Vui lòng thử lại."));
   return validated(data,data?.kind);
 }
+
+// The prefix and stored kind are routing hints, never permission checks.
+// All protected destination pages still validate the token on the server.
+export function restoredLearnerDestination(kind,token){
+  return typeof token==="string"&&token.startsWith("hvstu_")?loginDestination(kind):null;
+}
+export function isStoredManager(kind,token){
+  return kind==="manager"&&typeof token==="string"&&token.startsWith("hvmgr_");
+}
+export function isDefinitiveSessionError(error){
+  return /phiên đăng nhập.*(?:không hợp lệ|hết hạn)|invalid.*session|session.*expired/i.test(String(error?.message||""));
+}
