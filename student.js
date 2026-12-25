@@ -3,7 +3,7 @@ import {markNoticesRead,readNoticeIds,studentNotifications} from "./account-noti
 import {openPaymentReceipt,paymentMethodLabel} from "./payment-receipt.js";
 import {attendanceStatusLabel,attendanceSummary,attendanceTypeLabel,formatAttendanceDuration} from "./attendance-utils.js";
 import {studentRpc} from "./student-rpc-client.js";
-import {createStudentNoticeCenter} from "./notice-v5.js";
+import {createStudentNoticeCenter,createLegacyNoticeViewer} from "./notice-v5.js";
 import {fetchExamAttempts,examAttemptEvents} from "./exam-attempt-schedule.js";
 import {isStudentAuthError,normalizeCoreRpcPayload} from "./student-payload.js";
 
@@ -14,6 +14,7 @@ async function rpc(fn,body={}){
   return studentRpc(fn,body,{proxyTimeoutMs:9500,directTimeoutMs:6500});
 }
 const noticeV5=createStudentNoticeCenter({rpc,getToken:()=>token,getMe:()=>me,getStudentName:()=>student?.name||"",onChange:()=>{if(student&&me)renderStudentNotifications()},toast});
+const openLegacyNotice=createLegacyNoticeViewer({getRecipientName:()=>student?.name||""});
 function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}}
 function showRuntimeWarning(message=""){
   let box=$("studentRuntimeWarning");
@@ -417,10 +418,10 @@ function renderStudentNotifications(){
   $("studentNotificationList").innerHTML=visible.length?visible.map(notice=>`
     <article class="notification-item tone-${esc(notice.tone||"blue")} ${isNoticeRead(notice,read)?"is-read":""}">
       <span class="notification-icon">${esc(notice.icon||"•")}</span>
-      <div><div class="notification-item-meta"><span>${esc(notificationCategoryLabels[notificationCategory(notice)]||"Hệ thống")}</span>${noticeTime(notice)?`<time>${esc(noticeTime(notice))}</time>`:""}${!isNoticeRead(notice,read)?"<b>Mới</b>":""}</div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p>${notice.manual_id?`<div>${notice.pending_ack?'<span class="hv5-bell-pending">Cần xác nhận</span>':notice.ack_at?'<span class="hv5-bell-ok">Đã xác nhận</span>':""} ${notice.manual?.reminded&&!notice.ack_at?'<span class="hv5-bell-pending"> · Đã nhắc lại</span>':""}</div><button type="button" class="hv5-bell-open" data-hv5-open="${esc(notice.manual_id)}">Xem thông báo</button>`:""}${notice.href?`<a href="${esc(notice.href)}">${esc(notice.action||"Xem chi tiết")} →</a>`:""}</div>
+      <div><div class="notification-item-meta"><span>${esc(notificationCategoryLabels[notificationCategory(notice)]||"Hệ thống")}</span>${noticeTime(notice)?`<time>${esc(noticeTime(notice))}</time>`:""}${!isNoticeRead(notice,read)?"<b>Mới</b>":""}</div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p>${notice.manual_id?`<div>${notice.pending_ack?'<span class="hv5-bell-pending">Cần xác nhận</span>':notice.ack_at?'<span class="hv5-bell-ok">Đã xác nhận</span>':""} ${notice.manual?.reminded&&!notice.ack_at?'<span class="hv5-bell-pending"> · Đã nhắc lại</span>':""}</div><button type="button" class="hv5-bell-open" data-hv5-open="${esc(notice.manual_id)}">Xem thông báo</button>`:`<button type="button" class="hv5-bell-open" data-legacy-notice="${esc(notice.id)}">Xem thông báo</button>`}${notice.href?`<a href="${esc(notice.href)}">${esc(notice.action||"Xem chi tiết")} →</a>`:""}</div>
     </article>`).join(""):`<div class="notification-empty"><span>🔔</span><strong>Chưa có thông báo</strong><p>Các cập nhật của trung tâm sẽ hiển thị tại đây.</p></div>`;
 }
-$("studentNotificationList").addEventListener("click",event=>{const button=event.target.closest("[data-hv5-open]");if(button)void noticeV5.openById(button.dataset.hv5Open)});
+$("studentNotificationList").addEventListener("click",event=>{const button=event.target.closest("[data-hv5-open]");if(button){void noticeV5.openById(button.dataset.hv5Open);return}const legacy=event.target.closest("[data-legacy-notice]");if(legacy)openLegacyNotice(studentNotices.find(n=>n.id===legacy.dataset.legacyNotice&&!n.manual_id))});
 $("studentNotificationBtn").onclick=async()=>{
   await loadServerNotifications();renderStudentNotifications();
   $("studentNotificationDialog").showModal();

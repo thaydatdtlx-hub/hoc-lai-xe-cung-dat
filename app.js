@@ -4,7 +4,7 @@ import {hydrateDashboard} from "./dashboard-startup.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
 import {studentRpc as assistantReadRpc} from "./student-rpc-client.js";
 import {managerNotifications,markNoticesRead,readNoticeIds} from "./account-notifications.js";
-import {installAdminNoticeCenter} from "./notice-v5.js";
+import {installAdminNoticeCenter,createLegacyNoticeViewer} from "./notice-v5.js";
 import {analyzeStudentImport,importSummary} from "./import-dedup.js";
 import {openPaymentReceipt,paymentMethodLabel} from "./payment-receipt.js";
 import {attendanceStatusLabel,attendanceSummary,attendanceTypeLabel,calculateAttendanceMinutes,formatAttendanceDuration} from "./attendance-utils.js";
@@ -636,6 +636,7 @@ $("earlyWarningPreview").onclick=handleWarningAction;
 $("warningViewAll").onclick=()=>{warningFilter="all";$("warningDialogSearch").value="";renderWarningDialog();$("warningDialog").showModal()};
 $("warningDialogList").onclick=handleWarningAction;$("warningDialogSearch").oninput=renderWarningDialog;
 document.querySelectorAll("[data-warning-filter]").forEach(button=>button.onclick=()=>{warningFilter=button.dataset.warningFilter;renderWarningDialog()});
+const openLegacyNotice=createLegacyNoticeViewer();
 function renderAccountNotifications(){
   accountNotices=mergedAccountNotices();
   const read=readNoticeIds(me),unread=accountNotices.filter(notice=>!isNoticeRead(notice,read)).length;
@@ -648,9 +649,10 @@ function renderAccountNotifications(){
   $("notificationList").innerHTML=visible.length?visible.map(notice=>`
     <article class="notification-item tone-${esc(notice.tone||"blue")} ${isNoticeRead(notice,read)?"is-read":""}">
       <span class="notification-icon">${esc(notice.icon||"•")}</span>
-      <div><div class="notification-item-meta"><span>${esc(notificationCategoryLabels[notificationCategory(notice)]||"Hệ thống")}</span>${noticeTime(notice)?`<time>${esc(noticeTime(notice))}</time>`:""}${!isNoticeRead(notice,read)?"<b>Mới</b>":""}</div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p>${notice.href?`<a href="${esc(notice.href)}">${esc(notice.action||"Xem chi tiết")} →</a>`:""}</div>
+      <div><div class="notification-item-meta"><span>${esc(notificationCategoryLabels[notificationCategory(notice)]||"Hệ thống")}</span>${noticeTime(notice)?`<time>${esc(noticeTime(notice))}</time>`:""}${!isNoticeRead(notice,read)?"<b>Mới</b>":""}</div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p><button type="button" class="hv5-bell-open" data-legacy-notice="${esc(notice.id)}">Xem thông báo</button>${notice.href?`<a href="${esc(notice.href)}">${esc(notice.action||"Xem chi tiết")} →</a>`:""}</div>
     </article>`).join(""):`<div class="notification-empty"><span>🔔</span><strong>Chưa có thông báo</strong><p>Các thay đổi quan trọng sẽ hiển thị tại đây.</p></div>`;
 }
+$("notificationList").addEventListener("click",event=>{const button=event.target.closest("[data-legacy-notice]");if(button)openLegacyNotice(accountNotices.find(n=>n.id===button.dataset.legacyNotice))});
 $("notificationBtn").onclick=async()=>{
   await loadServerNotifications();renderAccountNotifications();
   $("notificationDialog").showModal();
