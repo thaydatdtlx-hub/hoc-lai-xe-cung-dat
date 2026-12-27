@@ -6,6 +6,7 @@ import {studentRpc} from "./student-rpc-client.js";
 import {createStudentNoticeCenter,createLegacyNoticeViewer} from "./notice-v5.js";
 import {fetchExamAttempts,examAttemptEvents} from "./exam-attempt-schedule.js";
 import {isStudentAuthError,normalizeCoreRpcPayload} from "./student-payload.js";
+import {createCourseExamHomeNotice} from "./course-exam-home-notice.js";
 
 const $=id=>document.getElementById(id);
 let token=localStorage.getItem("hv_token")||sessionStorage.getItem("hv_token")||"",me=null,student=null,trainingSessions=[],trainingRequests=[],trainingSlots=[],studentPayments=[],studentAttendance=[],studentNotices=[],serverNotices=[],examAttempts=[],theoryProgress=null,forcePasswordChange=false,bookingFeatureAvailable=true,slotFeatureAvailable=true,theoryFeatureAvailable=true,paymentHistoryAvailable=true,attendanceHistoryAvailable=true,studentNotificationFilter="all",notificationTimer=null;
@@ -14,8 +15,9 @@ async function rpc(fn,body={}){
   return studentRpc(fn,body,{proxyTimeoutMs:9500,directTimeoutMs:6500});
 }
 const noticeV5=createStudentNoticeCenter({rpc,getToken:()=>token,getMe:()=>me,getStudentName:()=>student?.name||"",onChange:()=>{if(student&&me)renderStudentNotifications()},toast});
+const courseExamHome=createCourseExamHomeNotice({rpc,getToken:()=>token,getMe:()=>me,getStudentName:()=>student?.name||""});
 const openLegacyNotice=createLegacyNoticeViewer({getRecipientName:()=>student?.name||""});
-function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}}
+function clearAuth(){courseExamHome.clear();for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}}
 function showRuntimeWarning(message=""){
   let box=$("studentRuntimeWarning");
   if(!message){box?.remove();return}
@@ -496,7 +498,7 @@ $("studentPasswordForm").onsubmit=async event=>{
   $("studentSavePasswordBtn").disabled=true;
   try{
     await rpc("app_student_change_password",{p_token:token,p_old_password:$("studentOldPassword").value,p_new_password:$("studentNewPassword").value});
-    forcePasswordChange=false;me.force_change_password=false;$("studentPasswordDialog").close();event.target.reset();toast("Đã đổi mật khẩu thành công");void noticeV5.load().then(()=>{renderStudentNotifications();noticeV5.claim()});
+    forcePasswordChange=false;me.force_change_password=false;$("studentPasswordDialog").close();event.target.reset();toast("Đã đổi mật khẩu thành công");courseExamHome.announce();void courseExamHome.refresh();void noticeV5.load().then(()=>{renderStudentNotifications();noticeV5.claim()});
   }catch(error){$("studentPasswordError").textContent=error?.message||"Không thể đổi mật khẩu."}
   finally{$("studentSavePasswordBtn").disabled=false}
 };
@@ -530,6 +532,7 @@ async function boot(){
 
   student.training_sessions=[];
   renderCoreIdentity();
+  void courseExamHome.refresh();
   showRuntimeWarning("Hồ sơ đã khôi phục. Đang tải lịch học, học phí, điểm danh và thông báo…");
 
   const optionalResults=await Promise.allSettled([
@@ -550,6 +553,7 @@ async function boot(){
   showRuntimeWarning(failedCount?`Đã khôi phục hồ sơ; ${failedCount} mục dữ liệu đang tạm thời tải lại. Các chức năng còn lại vẫn sử dụng bình thường.`:"");
   notificationTimer=setInterval(async()=>{
     if(document.visibilityState!=="visible")return;
+    void courseExamHome.refresh();
     try{
       if(!slotSubmitBusy&&!slotRefreshBusy)await Promise.allSettled([loadServerNotifications(),loadTrainingSlots()]);
       else await loadServerNotifications();
@@ -557,7 +561,7 @@ async function boot(){
     }catch{}
   },60000);
   if(me.force_change_password)openPassword(true);
-  else {openInvitedTrainingSlot();noticeV5.claim()}
+  else {openInvitedTrainingSlot();courseExamHome.announce();noticeV5.claim()}
 }
 boot().catch(error=>{
   console.error("[student-portal] Boot failed",error);

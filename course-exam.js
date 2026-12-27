@@ -8,7 +8,7 @@ export function mountCourseExam({call, role, demo=false, getQuestionBank=async()
  const pill=s=>`<span class="ce-pill ce-status-${esc(s)}">${esc(statusNames[s]||s)}</span>`;
  const metrics=(items)=>items.map(([s,n])=>`<article><span>${esc(s)}</span><strong>${esc(n)}</strong></article>`).join("");
  const normalize=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase();
- let students=[],rounds=[],selected=new Set(),requestId=null,requestSignature="",loading=false,bank=null,active=null,questions=[],index=0,reviewing=false,busy=false,clock=null,serverAt=0,perfAt=0,autoRetryAt=0;
+ let students=[],rounds=[],selected=new Set(),requestId=null,requestSignature="",loading=false,bank=null,active=null,questions=[],index=0,reviewing=false,busy=false,clock=null,serverAt=0,perfAt=0,autoRetryAt=0,focusedRound=false;
  const error=(message)=>{$("ceAlert").textContent=message||"";$("ceAlert").hidden=!message;};
  const show=(id,visible)=>{$(id).hidden=!visible};
  function setClock(v){serverAt=Date.parse(v);perfAt=performance.now();}
@@ -40,7 +40,7 @@ export function mountCourseExam({call, role, demo=false, getQuestionBank=async()
  function renderStudentRounds(){
    $("ceStudentRounds").innerHTML=rounds.length?rounds.map(r=>{
      const can=["open","started","passed","failed"].includes(r.status), label=r.status==="started"?"Tiếp tục làm bài":r.submitted_at?"Xem kết quả":"Bắt đầu làm bài";
-     return `<article class="ce-round"><div class="ce-round-top"><div><h3>${esc(r.title)}</h3><div class="ce-round-dates"><span>Mở đề: ${date(r.opens_at)}</span><span>Đóng đề: ${date(r.closes_at)}</span><span>Hạng ${esc(r.license)} · ${r.rules.count} câu · ${r.rules.minutes} phút · đạt từ ${r.rules.pass} điểm</span>${r.deadline&&!r.submitted_at?`<span>Hạn làm bài: ${date(r.deadline)}</span>`:""}</div></div>${pill(r.status)}</div>${r.submitted_at?`<div class="ce-round-summary"><b>Điểm: ${r.score}/${r.rules.count}</b><span>${r.critical_correct?"Đúng":"Sai hoặc bỏ trống"} câu điểm liệt</span></div>`:""}<div class="ce-round-actions"><button type="button" class="ce-primary" data-start="${esc(r.id)}" ${can?"":"disabled"}>${can?label:r.status==="scheduled"?"Chưa đến giờ mở đề":"Đã hết thời gian"}</button></div></article>`;
+     return `<article class="ce-round" id="round-${esc(r.id)}"><div class="ce-round-top"><div><h3>${esc(r.title)}</h3><div class="ce-round-dates"><span>Mở đề: ${date(r.opens_at)}</span><span>Đóng đề: ${date(r.closes_at)}</span><span>Hạng ${esc(r.license)} · ${r.rules.count} câu · ${r.rules.minutes} phút · đạt từ ${r.rules.pass} điểm</span>${r.deadline&&!r.submitted_at?`<span>Hạn làm bài: ${date(r.deadline)}</span>`:""}</div></div>${pill(r.status)}</div>${r.submitted_at?`<div class="ce-round-summary"><b>Điểm: ${r.score}/${r.rules.count}</b><span>${r.critical_correct?"Đúng":"Sai hoặc bỏ trống"} câu điểm liệt</span></div>`:""}<div class="ce-round-actions"><button type="button" class="ce-primary" data-start="${esc(r.id)}" ${can?"":"disabled"}>${can?label:r.status==="scheduled"?"Chưa đến giờ mở đề":"Đã hết thời gian"}</button></div></article>`;
    }).join(""):'<div class="ce-empty">Bạn chưa được giao đợt kiểm tra nào.</div>';
  }
  async function refresh(){
@@ -49,7 +49,7 @@ export function mountCourseExam({call, role, demo=false, getQuestionBank=async()
      const data=await call(role==="admin"?"admin_list":"student_list",{});
      setClock(data.now);rounds=data.rounds||[];error("");show("ceGate",false);
      if(role==="admin"){students=data.students||[];const eligible=new Set(students.filter(s=>s.eligible).map(s=>s.id));selected=new Set([...selected].filter(id=>eligible.has(id)));fillCourses();renderStudents();renderAdminRounds();show("ceAdmin",true);}
-     else{renderStudentRounds();show("ceStudent",true);}
+     else{renderStudentRounds();show("ceStudent",true);if(!focusedRound){focusedRound=true;try{const target=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(target?.classList.contains("ce-round"))requestAnimationFrame(()=>target.scrollIntoView({block:"center",behavior:"instant"}))}catch{}}}
      show("ceRefresh",true);
    }catch(e){error(e.message||"Không thể tải đợt kiểm tra.");if($("ceAdmin").hidden&&$("ceStudent").hidden)setGate("Không thể xác thực quyền hoặc kết nối dữ liệu. Vui lòng đăng nhập tài khoản phù hợp.",!demo);show("ceRefresh",true);}
    finally{loading=false;$("ceRefresh").disabled=false;}

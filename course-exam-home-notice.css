@@ -1,0 +1,44 @@
+/* Assigned exam reminders: scoped to the course exam banner and modal. */
+#courseExamHomeBanner,#courseExamHomeDialog{--ceh-ink:#19334e;--ceh-muted:#526a83;--ceh-border:#d7e7f4;--ceh-surface:#fff;--ceh-soft:#f0f7ff;--ceh-blue:#145db0;--ceh-gold:#a57425;box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ceh-ink);}
+html[data-hv-theme=dark] :is(#courseExamHomeBanner,#courseExamHomeDialog){--ceh-ink:#f0f6ff;--ceh-muted:#b5c8dd;--ceh-border:#395570;--ceh-surface:#182b40;--ceh-soft:#203a55;--ceh-blue:#a6d5ff;--ceh-gold:#e4c17b;}
+#courseExamHomeBanner [hidden],#courseExamHomeBanner[hidden],#courseExamHomeDialog [hidden],#courseExamHomeDialog:not([open]){display:none!important;}
+#courseExamHomeBanner{display:flex!important;align-items:center;gap:15px;padding:16px 19px!important;margin:0 0 15px!important;border:1px solid var(--ceh-border)!important;border-left:4px solid #277eda!important;border-radius:18px!important;background:var(--ceh-surface)!important;box-shadow:0 5px 18px #15396110!important;min-width:0;}
+#courseExamHomeBanner .ceh-banner-icon{display:grid;place-items:center;width:48px;height:48px;flex:0 0 48px;border-radius:15px;background:#e3f0ff;color:#176bc2;font-size:25px;font-weight:900;}
+#courseExamHomeBanner .ceh-banner-content{flex:1;min-width:0;}
+#courseExamHomeBanner .ceh-banner-heading{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+#courseExamHomeBanner .ceh-banner-heading>strong{font-size:11px!important;letter-spacing:.07em;color:var(--ceh-blue)!important;}
+#courseExamHomeBanner h2{font-size:clamp(18px,2.3vw,23px)!important;line-height:1.25!important;margin:4px 0!important;overflow-wrap:anywhere;color:var(--ceh-ink)!important;}
+#courseExamHomeBanner p,#courseExamHomeBanner small{font-size:13px!important;line-height:1.45!important;margin:3px 0!important;color:var(--ceh-muted)!important;}
+#courseExamHomeBanner .ceh-banner-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+:is(#courseExamHomeBanner,#courseExamHomeDialog) .ceh-badge{display:inline-flex;align-items:center;border-radius:100px;padding:4px 9px;background:#ffefd0;color:#84560e;font-size:11px!important;font-weight:900;white-space:nowrap;}
+:is(#courseExamHomeBanner,#courseExamHomeDialog) .ceh-open{background:#dff6e9;color:#116a43;}
+:is(#courseExamHomeBanner,#courseExamHomeDialog) .ceh-started{background:#e0efff;color:#175fa7;}
+:is(#courseExamHomeBanner,#courseExamHomeDialog) :is(.ceh-primary,.ceh-secondary){display:inline-flex!important;align-items:center;justify-content:center;min-height:44px!important;box-sizing:border-box;padding:10px 15px!important;border-radius:12px!important;border:1px solid var(--ceh-border)!important;text-decoration:none!important;font-size:14px!important;font-weight:800!important;line-height:1.3!important;cursor:pointer;}
+:is(#courseExamHomeBanner,#courseExamHomeDialog) .ceh-primary{background:#176bbf!important;color:#fff!important;border-color:#176bbf!important;}
+:is(#courseExamHomeBanner,#courseExamHomeDialog) .ceh-secondary{background:var(--ceh-surface)!important;color:var(--ceh-blue)!important;}
+#courseExamHomeDialog{position:fixed!important;width:min(490px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;max-height:calc(100vh - 24px)!important;max-height:calc(100dvh - 24px)!important;overflow:auto!important;overscroll-behavior:contain;margin:auto!important;padding:0 19px 0!important;border-radius:23px!important;border:1px solid var(--ceh-border)!important;background:var(--ceh-surface)!important;box-shadow:0 22px 70px #10243c77!important;text-align:center;isolation:isolate;}
+#courseExamHomeDialog::backdrop{background:#142d488a;backdrop-filter:blur(4px);}
+#courseExamHomeDialog .ceh-hero{display:grid;place-items:center;position:relative;min-height:95px;margin:0 -19px 7px;padding:15px 0 8px;background:radial-gradient(ellipse at center top,#90c9ff66,transparent 75%),var(--ceh-soft);border-radius:22px 22px 0 0;}
+#courseExamHomeDialog .ceh-mark{display:grid;place-items:center;width:65px;height:65px;color:white;background:linear-gradient(145deg,#4d9be7,#176bbf);border:3px solid #fff;border-radius:21px;box-shadow:0 0 0 2px #cda04b,0 0 0 11px #92bfff38,0 8px 18px #123f6930;font-size:33px;font-weight:900;}
+#courseExamHomeDialog .ceh-close{position:absolute!important;right:10px!important;top:10px!important;width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;display:grid!important;place-items:center;border:1px solid var(--ceh-border)!important;border-radius:50%!important;background:var(--ceh-surface)!important;color:var(--ceh-muted)!important;font-size:24px!important;cursor:pointer;}
+#courseExamHomeDialog h2{margin:8px 0!important;font-size:clamp(21px,5.7vw,28px)!important;line-height:1.15!important;letter-spacing:-.025em;font-weight:900!important;color:var(--ceh-blue)!important;overflow-wrap:anywhere;}
+#courseExamHomeDialog .ceh-name{padding:9px 4px!important;margin:7px 0!important;border-block:1px solid var(--ceh-border);background:linear-gradient(90deg,transparent,var(--ceh-soft),transparent);color:var(--ceh-blue);font-size:clamp(17px,4.9vw,21px)!important;font-weight:900;overflow-wrap:anywhere;}
+#courseExamHomeDialog .ceh-description{margin:8px 0 13px!important;color:var(--ceh-muted)!important;font-size:14px!important;line-height:1.45;}
+#courseExamHomeDialog .ceh-list{display:grid;gap:9px;text-align:left;}
+#courseExamHomeDialog .ceh-card{padding:12px!important;border-radius:14px!important;background:var(--ceh-soft)!important;border:1px solid var(--ceh-border)!important;}
+#courseExamHomeDialog .ceh-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:7px;flex-wrap:wrap;}
+#courseExamHomeDialog .ceh-card h3{margin:0!important;color:var(--ceh-ink)!important;font-size:17px!important;line-height:1.3!important;overflow-wrap:anywhere;max-width:100%;}
+#courseExamHomeDialog .ceh-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0 6px;}
+#courseExamHomeDialog .ceh-time{min-width:0;display:grid;gap:3px;background:var(--ceh-surface);padding:9px 8px;border-radius:9px;border:1px solid var(--ceh-border);}
+#courseExamHomeDialog .ceh-time span{font-size:12px!important;color:var(--ceh-muted)!important;}
+#courseExamHomeDialog .ceh-time strong{font-size:13px!important;color:var(--ceh-ink)!important;overflow-wrap:anywhere;}
+#courseExamHomeDialog .ceh-rule{font-size:12px!important;margin:6px 0 9px!important;color:var(--ceh-muted)!important;}
+#courseExamHomeDialog .ceh-card .ceh-primary{width:100%;}
+#courseExamHomeDialog .ceh-footer-actions{display:flex;justify-content:center;margin:11px 0;}
+#courseExamHomeDialog .ceh-footer-actions button{width:100%;}
+#courseExamHomeDialog .ceh-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 -19px!important;padding:11px!important;border-top:1px solid var(--ceh-border);background:var(--ceh-soft);color:var(--ceh-blue);font-size:11px!important;letter-spacing:.035em;}
+#courseExamHomeDialog .ceh-brand img{object-fit:contain;width:42px!important;height:32px!important;}
+@media(max-width:620px){#courseExamHomeBanner{display:grid!important;grid-template-columns:36px minmax(0,1fr);gap:10px;padding:12px!important;}#courseExamHomeBanner .ceh-banner-icon{width:36px;height:36px;flex-basis:36px;font-size:20px;}#courseExamHomeBanner .ceh-banner-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;}#courseExamHomeBanner h2{font-size:17px!important;}#courseExamHomeBanner p,#courseExamHomeBanner small{font-size:12px!important;}#courseExamHomeDialog{padding-inline:13px!important;}#courseExamHomeDialog .ceh-hero,#courseExamHomeDialog .ceh-brand{margin-inline:-13px!important;}#courseExamHomeDialog .ceh-hero{min-height:82px;}#courseExamHomeDialog .ceh-mark{width:55px;height:55px;font-size:27px;}#courseExamHomeDialog .ceh-card{padding:10px!important;}#courseExamHomeDialog .ceh-card h3{font-size:16px!important;}}
+@media(max-width:350px){#courseExamHomeDialog .ceh-times{grid-template-columns:1fr;}#courseExamHomeBanner .ceh-banner-actions{grid-template-columns:1fr;}}
+
+#courseExamHomeBanner{grid-column:1/-1;}
