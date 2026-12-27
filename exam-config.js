@@ -127,8 +127,27 @@ export function buildExamPool(questions,examKey,shuffle){
     if(legacySet>=1&&legacySet<=NUMBERED_EXAM_COUNTS.B)return buildNumberedExamPool(questions,"B",legacySet);
   }
 
+  // Công văn 2262/CSGT-P5, mục II: một câu điểm liệt riêng, cộng đủ chỉ tiêu từng nhóm.
+  // Hạng A1/A chọn từ 250 câu (điểm liệt theo Phụ lục I), hạng B/C1 từ 600 câu.
   const critical=shuffle(eligible.filter(isCritical)).slice(0,1);
-  const regular=shuffle(eligible.filter(question=>!isCritical(question))).slice(0,config.count-1);
-  if(critical.length!==1||regular.length!==config.count-1)throw new Error(`Không đủ câu hỏi để tạo đề hạng ${config.label}.`);
-  return shuffle([...critical,...regular]).map(question=>({...question,examCritical:isCritical(question)}));
+  const motorcycle=examKey==="A1"||examKey==="A";
+  const groups=[
+    [1,180,examKey==="C1"?10:8],
+    [181,205,1],
+    [206,263,examKey==="C1"?2:1],
+    [264,300,motorcycle?0:1],
+    [301,485,motorcycle?8:examKey==="B"?9:10],
+    [486,600,motorcycle?6:examKey==="B"?9:10]
+  ];
+  const available=eligible.filter(question=>!isCritical(question));
+  const regular=[];
+  for(const [lo,hi,count] of groups){
+    if(!count)continue;
+    const picked=shuffle(available.filter(question=>question.id>=lo&&question.id<=hi)).slice(0,count);
+    if(picked.length!==count)throw new Error(`Không đủ câu hỏi theo nhóm để tạo đề hạng ${config.label}.`);
+    regular.push(...picked);
+  }
+  const selected=[...critical,...regular];
+  if(critical.length!==1||selected.length!==config.count||new Set(selected.map(q=>q.id)).size!==config.count)throw new Error(`Cấu trúc đề hạng ${config.label} chưa đầy đủ.`);
+  return shuffle(selected).map(question=>({...question,examCritical:isCritical(question)}));
 }
