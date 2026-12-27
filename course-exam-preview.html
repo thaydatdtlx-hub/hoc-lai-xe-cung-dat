@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#102d50"><title>Đợt kiểm tra khóa học | Học lái xe cùng Đạt</title><link rel="stylesheet" href="/course-exam.css"></head>
+<body class="ce-page">
+<header class="ce-top"><a class="ce-brand" href="/"><img src="/logo-thay-dat-compact.webp?v=15" alt=""><strong>HỌC LÁI XE CÙNG ĐẠT</strong></a><a id="ceBack" class="ce-back" href="/?login=1">← Trang tài khoản</a></header>
+<main class="ce-main">
+  <div class="ce-heading"><div><p class="ce-kicker">QUẢN LÝ ĐÀO TẠO</p><h1>Đợt kiểm tra khóa học</h1><p id="ceSubtitle">Đang xác thực tài khoản…</p></div><button id="ceRefresh" type="button" hidden>↻ Làm mới</button></div>
+  <div class="ce-panel" style="padding:10px 15px"><a href="?role=admin">Giao diện Admin</a> · <a href="?role=student">Giao diện học viên</a></div><div id="ceDemo" class="ce-demo" hidden>PREVIEW · Dữ liệu minh họa, không lưu vào hệ thống thật.</div>
+  <div id="ceAlert" class="ce-alert" role="alert" hidden></div>
+  <section id="ceGate" class="ce-panel"><p id="ceGateText">Đang tải thông tin…</p><a id="ceLogin" class="ce-primary" href="/?login=1" hidden>Đăng nhập</a></section>
+  <section id="ceAdmin" hidden>
+    <div class="ce-metrics"><article><span>Đợt kiểm tra</span><strong id="ceRoundCount">0</strong></article><article><span>Đang mở</span><strong id="ceOpenCount">0</strong></article><article><span>Học viên được giao</span><strong id="ceAssignedCount">0</strong></article><article><span>Đã nộp bài</span><strong id="ceSubmittedCount">0</strong></article></div>
+    <form id="ceCreate" class="ce-panel ce-create">
+      <h2>Tạo đợt kiểm tra</h2>
+      <div class="ce-create-grid">
+        <div class="ce-form-fields">
+          <label>Tên đợt kiểm tra<input id="ceTitle" maxlength="150" required placeholder="VD: Kiểm tra lý thuyết khóa B tháng 12"></label>
+          <div class="ce-time-grid"><label>Mở đề<input id="ceOpen" type="datetime-local" required></label><label>Đóng đề<input id="ceClose" type="datetime-local" required></label></div>
+          <p class="ce-help">Giờ Việt Nam (UTC+7). Mỗi học viên làm 01 đề ngẫu nhiên đúng hạng GPLX; thời gian theo cấu trúc hiện có. Hết giờ làm bài hoặc đến giờ đóng đề, bài sẽ được chấm theo câu trả lời đã lưu.</p>
+          <div class="ce-rule"><strong>Cấu trúc bài kiểm tra</strong><div class="ce-rule-grid"><span>A1 · 25 câu / 19 phút</span><span>A · 25 câu / 19 phút</span><span>B · 30 câu / 20 phút</span><span>C1 · 35 câu / 22 phút</span></div><small>01 câu điểm liệt trong mỗi đề</small></div>
+        </div>
+        <div class="ce-selection">
+          <div class="ce-selection-head"><h3>Chọn học viên</h3><span id="ceSelected" class="ce-pill ce-blue">0 đã chọn</span></div>
+          <div class="ce-filter"><input type="search" id="ceSearch" placeholder="Tìm tên hoặc mã học viên" aria-label="Tìm học viên"><select id="ceCourse" aria-label="Lọc khóa học"><option value="">Tất cả khóa</option></select><select id="ceLicense" aria-label="Lọc hạng GPLX"><option value="">Tất cả hạng</option><option>A1</option><option>A</option><option>B</option><option>C1</option></select></div>
+          <div class="ce-select-actions"><label><input type="checkbox" id="ceAll"> Chọn tất cả theo bộ lọc</label><button type="button" id="ceClear" class="ce-text-button">Bỏ chọn</button></div>
+          <div id="ceStudents" class="ce-students" role="group" aria-label="Danh sách học viên"></div>
+          <p id="ceSelectHelp" class="ce-help"></p>
+        </div>
+      </div>
+      <div class="ce-create-footer"><span id="ceCreateHint">Chọn học viên để giao đề và gửi thông báo.</span><button id="ceCreateBtn" class="ce-primary" type="submit">+ Tạo đợt và giao đề</button></div>
+    </form>
+    <section class="ce-panel"><div class="ce-section-head"><h2>Các đợt kiểm tra</h2><select id="ceRoundFilter" aria-label="Lọc trạng thái"><option value="">Tất cả trạng thái</option><option value="scheduled">Chưa mở</option><option value="open">Đang mở</option><option value="closed">Đã đóng</option></select></div><div id="ceRounds" class="ce-rounds"></div></section>
+  </section>
+  <section id="ceStudent" hidden><div class="ce-panel"><h2>Đợt kiểm tra được giao</h2><p class="ce-help">Chỉ có thể làm bài trong khung giờ Admin quy định. Bài thi thử tự do vẫn sử dụng bình thường.</p><div id="ceStudentRounds" class="ce-rounds"></div></div></section>
+  <section id="ceRunner" hidden>
+    <div class="ce-exam-head"><div><p id="ceExamKicker" class="ce-kicker">KIỂM TRA KHÓA HỌC</p><h2 id="ceExamTitle"></h2><p id="ceExamStatus" role="status">Đã kết nối máy chủ</p></div><div id="ceTimer" class="ce-clock" role="timer">00:00</div></div>
+    <div class="ce-exam-grid"><aside class="ce-panel ce-palette"><h3>Câu hỏi</h3><p id="ceAnswered" class="ce-help"></p><div id="cePalette"></div></aside><article class="ce-panel ce-question"><p class="ce-kicker" id="ceQuestionNum"></p><h2 id="ceQuestionText"></h2><div id="cePicture" role="img" hidden></div><div id="ceOptions" class="ce-options"></div><div class="ce-nav"><button id="cePrev" type="button">← Câu trước</button><button id="ceSubmit" class="ce-primary" type="button">Nộp bài</button><button id="ceNext" type="button">Câu tiếp →</button></div><button id="ceReturn" type="button" class="ce-text-button" hidden>Về danh sách</button></article></div>
+  </section>
+</main>
+<dialog id="ceReport" class="ce-report"><div class="ce-section-head"><h2 id="ceReportTitle">Kết quả kiểm tra</h2><button id="ceCloseReport" type="button">Đóng ×</button></div><div id="ceReportStats" class="ce-metrics"></div><div id="ceReportRows" class="ce-report-rows"></div></dialog>
+<dialog id="examResultDialog" class="exam-result-dialog" aria-labelledby="resultTitle" aria-describedby="resultSummary">
+    <div class="result-hero" aria-hidden="true"><div id="resultIcon" class="result-icon">✓</div></div>
+    <p id="resultKicker">KẾT QUẢ THI THỬ</p>
+    <h2 id="resultTitle">KẾT QUẢ THI THỬ</h2>
+    <div id="resultRecipient" hidden><strong id="resultRecipientName"></strong></div>
+    <div class="result-divider" aria-hidden="true">★</div>
+    <p id="resultSummary"></p>
+    <div class="result-score"><strong id="resultScore">0/30</strong><span id="resultRate">0% chính xác</span><small id="resultThreshold"></small></div>
+    <div class="result-details">
+      <span><b id="resultCorrect">0</b> câu đúng</span>
+      <span><b id="resultWrong">0</b> câu sai</span>
+      <span><b id="resultTime">0:00</b> thời gian</span>
+    </div>
+    <p id="resultCritical"></p>
+    <p id="resultSyncStatus" role="status" aria-live="polite" style="font-size:13px;line-height:1.5;margin:12px 0"></p>
+    <button type="button" id="retryExamSyncBtn" hidden style="margin-bottom:10px">Đồng bộ lại bài thi</button>
+    <div class="dialog-actions"><button id="reviewExamBtn" type="button">Xem lại bài</button><button id="retryExamBtn" class="primary" type="button">Về danh sách</button></div>
+    <footer class="result-brand"><img src="/logo-thay-dat-compact.webp?v=15" alt="" width="47" height="35"><span>HỌC LÁI XE CÙNG ĐẠT</span></footer>
+  </dialog>
+<script type="module" src="/course-exam-preview-fixture.js"></script></body></html>
