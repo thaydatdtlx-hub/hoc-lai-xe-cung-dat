@@ -241,20 +241,24 @@
     <div class="dialog-actions"><button class="dialog-close" type="button">Để sau</button><button id="startExamBtn" class="primary" type="button" disabled>Bắt đầu thi</button></div>
   </dialog>
 
-  <dialog id="examResultDialog" class="exam-result-dialog">
-    <div id="resultIcon" class="result-icon">✓</div>
+  <dialog id="examResultDialog" class="exam-result-dialog" aria-labelledby="resultTitle" aria-describedby="resultSummary">
+    <div class="result-hero" aria-hidden="true"><div id="resultIcon" class="result-icon">✓</div></div>
     <p id="resultKicker">KẾT QUẢ THI THỬ</p>
-    <h2 id="resultTitle">Bạn đã đạt!</h2>
+    <h2 id="resultTitle">KẾT QUẢ THI THỬ</h2>
+    <div id="resultRecipient" hidden><strong id="resultRecipientName"></strong></div>
+    <div class="result-divider" aria-hidden="true">★</div>
     <p id="resultSummary"></p>
-    <div class="result-score"><strong id="resultScore">0/25</strong><span id="resultRate">0% chính xác</span></div>
+    <div class="result-score"><strong id="resultScore">0/25</strong><span id="resultRate">0% chính xác</span><small id="resultThreshold"></small></div>
     <div class="result-details">
       <span><b id="resultCorrect">0</b> câu đúng</span>
       <span><b id="resultWrong">0</b> câu sai</span>
       <span><b id="resultTime">0:00</b> thời gian</span>
     </div>
+    <p id="resultCritical"></p>
     <p id="resultSyncStatus" role="status" aria-live="polite" style="font-size:13px;line-height:1.5;margin:12px 0"></p>
     <button type="button" id="retryExamSyncBtn" hidden style="margin-bottom:10px">Đồng bộ lại bài thi</button>
     <div class="dialog-actions"><button id="reviewExamBtn" type="button">Xem lại bài</button><button id="retryExamBtn" class="primary" type="button">Thi đề khác</button></div>
+    <footer class="result-brand"><img src="/logo-thay-dat-compact.webp?v=15" alt="" width="47" height="35"><span>HỌC LÁI XE CÙNG ĐẠT</span></footer>
   </dialog>
 
   <div id="questionToast" role="status" aria-live="polite"></div>

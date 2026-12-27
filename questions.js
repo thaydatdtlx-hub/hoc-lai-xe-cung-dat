@@ -3,6 +3,7 @@ import {isDefinitiveSessionError} from "./login-flow.js";
 import {studentRpc as examSubmissionRpc} from "./student-rpc-client.js";
 import{EXAMS,MOTORCYCLE_QUESTION_IDS,MOTORCYCLE_CRITICAL_IDS,buildExamPool}from"./exam-config.js";
 import"./ai-chat.js";
+import {renderExamResultNotice} from "./exam-result-notice.js";
 
 const $=id=>document.getElementById(id);
 const SUPABASE_URL="https://pkzxkvcncipfszeukpwu.supabase.co";
@@ -376,7 +377,7 @@ function saveRemoteExamAttempt(result){
   }catch(error){result.id=null;toast("Chưa lưu được bài thi. Vui lòng giữ trang và kiểm tra kết nối.");}
 }
 function finishExam(auto=false){if(currentMode!=="exam"||examResult)return;const unanswered=pool.length-examAnswers.size;if(!auto&&!confirm(unanswered?`Bạn còn ${unanswered} câu chưa trả lời. Vẫn nộp bài?`:"Bạn muốn nộp bài và xem kết quả?"))return;clearInterval(examTimer);const exam=EXAMS[activeExamKey],correct=pool.filter(question=>examAnswers.get(question.id)===question.answer).length,criticalQuestion=pool.find(question=>question.examCritical),criticalCorrect=Boolean(criticalQuestion)&&examAnswers.get(criticalQuestion.id)===criticalQuestion.answer,elapsed=Math.min(exam.minutes*60,Math.floor((Date.now()-examStartedAt)/1000)),passed=correct>=exam.pass&&criticalCorrect;examResult={correct,wrong:pool.length-correct,criticalCorrect,elapsed,passed,examKey:activeExamKey};progress.exams.unshift({date:new Date().toISOString(),licenseClass:activeExamKey,score:correct,total:exam.count,passed,criticalCorrect,elapsed});saveRemoteExamAttempt(examResult);saveProgress();showExamResult();updateExamSyncStatus()}
-function showExamResult(){const result=examResult,exam=EXAMS[result.examKey],rate=Math.round(result.correct/exam.count*100);$("resultKicker").textContent=`KẾT QUẢ THI THỬ HẠNG ${exam.label}`;$("resultIcon").textContent=result.passed?"✓":"×";$("resultIcon").classList.toggle("fail",!result.passed);$("resultTitle").textContent=result.passed?"Bạn đã đạt!":"Bạn chưa đạt";$("resultSummary").textContent=!result.criticalCorrect?"Bạn đã trả lời sai câu điểm liệt. Hãy xem lại bài trước khi thi đề tiếp theo.":result.passed?"Kết quả rất tốt. Hãy duy trì luyện tập để giữ phong độ.":`Bạn cần đúng ít nhất ${exam.pass}/${exam.count} câu để đạt.`;$("resultScore").textContent=`${result.correct}/${exam.count}`;$("resultRate").textContent=`${rate}% chính xác`;$("resultCorrect").textContent=result.correct;$("resultWrong").textContent=result.wrong;$("resultTime").textContent=`${Math.floor(result.elapsed/60)}:${String(result.elapsed%60).padStart(2,"0")}`;$("examResultDialog").showModal()}
+function showExamResult(){const result=examResult,exam=EXAMS[result.examKey],dialog=$("examResultDialog");renderExamResultNotice(dialog,result,exam,remoteStudent?.student_name||remoteStudent?.account_name||"");if(!dialog.open)dialog.showModal()}
 function reviewExam(){closeDialog($("examResultDialog"));currentMode="exam-review";currentIndex=0;const exam=EXAMS[examResult.examKey];$("workspaceKicker").textContent=`XEM LẠI BÀI THI HẠNG ${exam.label}`;$("workspaceTitle").textContent=`Kết quả ${examResult.correct}/${exam.count}`;$("examTimer").classList.add("hidden");$("finishExamBtn").classList.add("hidden");renderQuestion()}
 
 document.querySelectorAll("[data-start-mode]").forEach(button=>button.onclick=()=>startFromButton(button.dataset.startMode));
@@ -396,6 +397,7 @@ document.querySelectorAll("[data-study-license]").forEach(button=>button.onclick
   const url=new URL(location.href);url.searchParams.set("hang",requested);
   history.replaceState(null,"",url.pathname+url.search+url.hash);
 });
+$("examResultDialog").addEventListener("cancel",event=>{event.preventDefault();if(examResult)reviewExam()});
 $("startExamBtn").onclick=beginExam;$("finishExamBtn").onclick=()=>finishExam(false);$("reviewExamBtn").onclick=reviewExam;$("retryExamBtn").onclick=()=>{closeDialog($("examResultDialog"));openExamIntro()};
 $("resetProgressBtn").onclick=()=>{const message=remoteSyncEnabled?"Làm mới tiến độ học và câu đã đánh dấu của tài khoản này? Lịch sử thi đã gửi cho Admin vẫn được giữ lại.":"Xóa toàn bộ tiến độ học, câu đã đánh dấu và lịch sử thi thử trên thiết bị này?";if(!confirm(message))return;progress={answers:{},bookmarks:[],lastId:1,exams:signedLearner?progress.exams:[]};saveProgress();renderHome();toast("Đã làm mới tiến độ học")};
 document.addEventListener("keydown",event=>{if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||document.querySelector("dialog[open]"))return;if($("studyWorkspace").classList.contains("hidden"))return;if(event.key==="ArrowLeft")goToQuestion(currentIndex-1);if(event.key==="ArrowRight")goToQuestion(currentIndex+1);if(/^[1-4]$/.test(event.key)){const option=currentQuestion()?.options.find(item=>item.n===Number(event.key));if(option)chooseAnswer(option.n)}});
