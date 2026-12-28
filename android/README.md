@@ -3,7 +3,7 @@ Bản chuẩn bị CH Play, chưa phát hành.
 
 Ứng dụng TWA dùng website chính thức https://www.hoclaixecungdat.com/?login=1
 với mã ứng dụng com.hoclaixecungdat.app, versionCode 5, target SDK 36,
-min SDK 23. Không tạo cơ sở dữ liệu mới và không nhúng bản sao dữ liệu
+min SDK 24 (Android 7.0+). Không tạo cơ sở dữ liệu mới và không nhúng bản sao dữ liệu
 học viên. Chức năng website được phục vụ trực tiếp qua HTTPS. Giao diện,
 tài khoản, quyền và dữ liệu vận hành tiếp tục thuộc website chính.
 
