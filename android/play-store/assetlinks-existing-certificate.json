@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.hoclaixecungdat.app",
+      "sha256_cert_fingerprints": [
+        "4A:76:ED:5A:D2:62:99:E0:6C:4B:F5:FE:AA:5D:D8:F4:AC:B3:B8:0A:2C:6C:3E:9F:E3:11:AF:25:43:C3:FD:04"
+      ]
+    }
+  }
+]

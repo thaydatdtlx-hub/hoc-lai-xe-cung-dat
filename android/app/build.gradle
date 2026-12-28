@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.hoclaixecungdat.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.hoclaixecungdat.app'
+        minSdk 23
+        targetSdk 36
+        versionCode 5
+        versionName '2.0.0'
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix '.test'
+            versionNameSuffix '-test'
+            resValue 'string', 'app_name', 'Học lái xe cùng Đạt (TEST)'
+        }
+        release {
+            // Keep release unsigned here; sign locally with the protected upload key.
+            minifyEnabled false
+            resValue 'string', 'app_name', 'HỌC LÁI XE CÙNG ĐẠT'
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}

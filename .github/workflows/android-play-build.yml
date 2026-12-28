@@ -1,0 +1,44 @@
+name: Android Play preparation
+on:
+  push:
+    branches: [android-play-preparation]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-play-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Build Android App Bundle and test APK
+        working-directory: android
+        run: gradle --no-daemon :app:bundleRelease :app:assembleDebug
+      - name: Validate build artifacts
+        run: |
+          mkdir -p android-artifacts
+          cp android/app/build/outputs/bundle/release/app-release.aab android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-unsigned.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk
+          unzip -t android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-unsigned.aab
+          unzip -t android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk
+          "${ANDROID_HOME}/build-tools/36.0.0/aapt2" dump badging android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk | tee android-artifacts/apk-badging.txt
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk
+          cp android/README.md android-artifacts/
+          sha256sum android-artifacts/*.aab android-artifacts/*.apk > android-artifacts/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hoc-lai-xe-cung-Dat-Android-2.0.0
+          path: android-artifacts/
+          retention-days: 30
