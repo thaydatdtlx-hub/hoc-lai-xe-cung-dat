@@ -36,16 +36,16 @@ jobs:
       - name: Validate build artifacts
         run: |
           mkdir -p android-artifacts
-          cp android/app/build/outputs/bundle/release/app-release.aab android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-unsigned.aab
-          cp android/app/build/outputs/apk/debug/app-debug.apk android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk
-          unzip -t android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-unsigned.aab
-          unzip -t android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk
-          "${ANDROID_HOME}/build-tools/36.0.0/aapt2" dump badging android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk | tee android-artifacts/apk-badging.txt
-          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose android-artifacts/Hoc-lai-xe-cung-Dat-2.0.0-test.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab android-artifacts/Hoc-lai-xe-cung-Dat-2.0.1-unsigned.aab
+          cp android/app/build/outputs/apk/debug/app-debug.apk android-artifacts/Hoc-lai-xe-cung-Dat-2.0.1-test.apk
+          unzip -t android-artifacts/Hoc-lai-xe-cung-Dat-2.0.1-unsigned.aab
+          unzip -t android-artifacts/Hoc-lai-xe-cung-Dat-2.0.1-test.apk
+          "${ANDROID_HOME}/build-tools/36.0.0/aapt2" dump badging android-artifacts/Hoc-lai-xe-cung-Dat-2.0.1-test.apk | tee android-artifacts/apk-badging.txt
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose android-artifacts/Hoc-lai-xe-cung-Dat-2.0.1-test.apk
           cp android/README.md android-artifacts/
           sha256sum android-artifacts/*.aab android-artifacts/*.apk > android-artifacts/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: Hoc-lai-xe-cung-Dat-Android-2.0.0
+          name: Hoc-lai-xe-cung-Dat-Android-2.0.1
           path: android-artifacts/
           retention-days: 30
