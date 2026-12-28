@@ -25,6 +25,16 @@ window.addEventListener("pagehide",event=>{if(!event.persisted&&pdfUrl)URL.revok
 $("recordBack").onclick=e=>{try{const url=new URL(document.referrer);if(url.origin===location.origin&&url.pathname==="/dot-kiem-tra.html"){e.preventDefault();history.back();}}catch{}};
 async function run(){
   try{
+
+    // Preview-only synthetic example: omitted from production commit.
+    const example=new URLSearchParams(location.search).get("example");
+    if(example==="B"||example==="C1"){
+      const count=example==="B"?30:35,pass=example==="B"?27:32;
+      const questions=Array.from({length:count},(_,i)=>({position:i+1,question_id:100+i,selected:i%3+1,correct:i%3+1,options:4,critical:i===6}));
+      questions[19].selected=1;questions[19].correct=2;if(example==="C1")questions[31].selected=null;
+      const score=questions.filter(q=>q.selected===q.correct).length;
+      await show({license:example,rules:{count,pass},student_name:"HỌC VIÊN MẪU",student_code:"HV-MINH-HOA",title:"Đợt kiểm tra minh họa",course:"K-MAU",started_at:"2026-12-28T06:00:01Z",submitted_at:"2026-12-28T06:18:24Z",attempt_no:1,score,passed:score>=pass,critical_correct:true,questions});return;
+    }
     const token=localStorage.getItem("hv_token")||sessionStorage.getItem("hv_token")||"",kind=localStorage.getItem("hv_auth_kind")||sessionStorage.getItem("hv_auth_kind")||"";
     if(!token||kind!=="manager")throw Error("Vui lòng đăng nhập tài khoản quản trị viên để xem biên bản.");
     if(!uuid.test(round)||!uuid.test(student))throw Error("Chọn một học viên đã nộp bài từ danh sách kết quả kiểm tra.");
