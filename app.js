@@ -1,4 +1,6 @@
 import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
+import {summarizeStudentExam,renderStudentExamProfile} from "./student-exam-profile.js";
+import "./student-exam-profile.css";
 import {authenticateUnified,managerLoginIdentity,loginDestination,restoredLearnerDestination,isStoredManager} from "./login-flow.js";
 import {hydrateDashboard} from "./dashboard-startup.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
@@ -55,14 +57,26 @@ function theoryDuration(seconds){
 }
 function isExamPassed(value){const status=normalize(value);return status.includes("da dau")||status.includes("da nhan bang")}
 function progressTone(v){const n=normalize(v);if(n.includes("thi rot"))return"fail";if(n.includes("dang"))return"doing";if(n.includes("da hoan thanh")||isExamPassed(n))return"done";return"pending"}
+const studentExamRows=new Map();
+let examRowsFetchedAt=0,examRowsFetchPending=null,examRowsGeneration=0;
+function examProgress(s,type){
+  const records=studentExamRows.get(String(s.id));
+  if(!records){
+    const status=s[type==="graduation"?"graduation_status":"exam_status"]||(type==="graduation"?"Chưa hoàn thành":"Chưa thi sát hạch");
+    return {label:status,tone:progressTone(status),date:""};
+  }
+  const summary=summarizeStudentExam(s,type,records);
+  return {label:summary.label,tone:summary.tone==="warning"?"doing":summary.tone,date:summary.passDate||summary.nextDate||""};
+}
 function progressHtml(s){
   // Hạng A1/A (xe máy) chỉ theo dõi kỳ sát hạch. Tuyệt đối không hiển thị
   // ONLINE, CABIN, DAT hoặc TỐT NGHIỆP vốn dành cho đào tạo ô tô.
+  const exam=examProgress(s,"exam"),graduation=examProgress(s,"graduation");
   if(isMotorcycleLicense(s.license_class)){
-    return `<div class="progress-list progress-list--motorcycle"><span class="progress-chip ${progressTone(s.exam_status)}"><b>Sát hạch</b>${esc(s.exam_status||"Chưa thi sát hạch")}</span></div>`;
+    return `<div class="progress-list progress-list--motorcycle"><span class="progress-chip ${exam.tone}"><b>Sát hạch</b><span>${esc(exam.label)}${exam.date?`<small>${esc(exam.date)}</small>`:""}</span></span></div>`;
   }
   const dates=(parseScheduleFromNotes(s.notes)||{}).dates||{},onlineDates=dateRange(dates.online_start,dates.online_end);
-  return `<div class="progress-list"><span class="progress-chip ${progressTone(s.online_status)}"><b>Online</b><span>${esc(s.online_status||"Chưa hoàn thành")}${onlineDates?`<small>${esc(onlineDates)}</small>`:""}</span></span><span class="progress-chip ${progressTone(s.cabin_status)}"><b>Cabin</b>${esc(s.cabin_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.dat_status)}"><b>DAT</b>${esc(s.dat_status||"Chưa thực hiện")}</span><span class="progress-chip ${progressTone(s.graduation_status)}"><b>Tốt nghiệp</b>${esc(s.graduation_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.exam_status)}"><b>Sát hạch</b>${esc(s.exam_status||"Chưa thi sát hạch")}</span></div>`;
+  return `<div class="progress-list"><span class="progress-chip ${progressTone(s.online_status)}"><b>Online</b><span>${esc(s.online_status||"Chưa hoàn thành")}${onlineDates?`<small>${esc(onlineDates)}</small>`:""}</span></span><span class="progress-chip ${progressTone(s.cabin_status)}"><b>Cabin</b>${esc(s.cabin_status||"Chưa hoàn thành")}</span><span class="progress-chip ${progressTone(s.dat_status)}"><b>DAT</b>${esc(s.dat_status||"Chưa thực hiện")}</span><span class="progress-chip ${graduation.tone}"><b>Tốt nghiệp</b><span>${esc(graduation.label)}${graduation.date?`<small>${esc(graduation.date)}</small>`:""}</span></span><span class="progress-chip ${exam.tone}"><b>Sát hạch</b><span>${esc(exam.label)}${exam.date?`<small>${esc(exam.date)}</small>`:""}</span></span></div>`;
 }
 
 let assistantStudentsReady=false,assistantScheduleCache=null,assistantSchedulePending=null,assistantPaymentCache=null;
@@ -291,7 +305,7 @@ function checkStudentProgressSchema(){
 async function loadStudents(){
   try{
     await loadStudentList();await nextPaint();await loadStudentDetails();
-    safeRender("renderStudents-final",renderStudents);checkStudentProgressSchema();
+    safeRender("renderStudents-final",renderStudents);checkStudentProgressSchema();void refreshExamRowsForRoster(true);
   }catch(err){toast(errText(err))}
 }
 // Fetch only the trash count shown on the dashboard, not 250 audit records.
@@ -326,7 +340,7 @@ async function loadDashboardStartup(){
     if(secondary[0]?.status==="rejected")toast(errText(secondary[0].reason));
   }finally{
     startupHydrating=false;
-    if(listLoaded){safeRender("renderStudents-final",renderStudents);checkStudentProgressSchema()}
+    if(listLoaded){safeRender("renderStudents-final",renderStudents);checkStudentProgressSchema();void refreshExamRowsForRoster()}
     else $("studentListNote").textContent="Chưa tải được danh sách học viên. Vui lòng tải lại trang.";
   }
   // Public theory accounts and the complete audit log are loaded on demand
@@ -905,6 +919,7 @@ async function refreshExamProfileStatuses(force=false){
     }
     examProfileRefreshAt=Date.now();
     if(changed)safeRender("exam-profile-sync",renderStudents);
+    void refreshExamRowsForRoster(true);
   }catch(error){console.warn("[exam-profile-sync] refresh failed",error?.message)}
   finally{examProfileRefreshBusy=false}
 }
@@ -953,9 +968,87 @@ function syncStudentLicenseFields(){
 }
 function showPhoto(value=""){currentPhoto=value||"";$("photoPreview").src=currentPhoto;$("photoPreview").classList.toggle("hidden",!currentPhoto);$("photoPlaceholder").classList.toggle("hidden",Boolean(currentPhoto))}
 async function compressPhoto(file){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const ratio=img.width/img.height;if(Math.abs(ratio-.75)>.045){URL.revokeObjectURL(url);return reject(new Error("Ảnh không đúng tỷ lệ 3×4. Vui lòng chọn ảnh dọc 3×4 nền trắng."))}const check=document.createElement("canvas"),cw=180,ch=240;check.width=cw;check.height=ch;const cx=check.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cw,ch);const p=cx.getImageData(0,0,cw,ch).data;let white=0,total=0;for(let y=0;y<ch*.72;y+=3)for(let x=0;x<cw;x+=3)if(y<ch*.18||x<cw*.1||x>cw*.9){const i=(y*cw+x)*4,totalPixel=p[i]+p[i+1]+p[i+2];total++;if(totalPixel>690&&Math.max(p[i],p[i+1],p[i+2])-Math.min(p[i],p[i+1],p[i+2])<32)white++}if(!total||white/total<.58){URL.revokeObjectURL(url);return reject(new Error("Ảnh chưa đạt yêu cầu nền trắng. Vui lòng chọn ảnh thẻ 3×4 có nền trắng rõ ràng."))}const canvas=document.createElement("canvas");canvas.width=450;canvas.height=600;canvas.getContext("2d").drawImage(img,0,0,450,600);URL.revokeObjectURL(url);resolve(canvas.toDataURL("image/jpeg",.82))};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Không đọc được file ảnh"))};img.src=url})}
-let examStatusAtFormOpen=null;
+let examStatusAtFormOpen=null,examProfileRequest=0;
+function activeExamStudent(){
+  const id=$("studentId").value;
+  return $("studentDialog").open&&id?students.find(s=>String(s.id)===String(id)):null;
+}
+function syncVisibleExamFields(student){
+  if(!student||!examStatusAtFormOpen||String($("studentId").value)!==String(student.id))return;
+  for(const [key,id] of [["graduation_status","graduationStatus"],["exam_status","examStatus"]]){
+    const current=student[key];
+    if(typeof current==="string"&&$(id).value===examStatusAtFormOpen[key]){
+      setSelect(id,current);examStatusAtFormOpen[key]=current;
+    }
+  }
+}
+function useExamRows(student,rows,updateFields=true){
+  for(const type of ["graduation","exam"]){
+    const record=rows.filter(r=>r.exam_type===type&&typeof r.profile_result==="string").sort((a,b)=>Number(b.attempt_no)-Number(a.attempt_no))[0];
+    if(record&&updateFields)student[type==="graduation"?"graduation_status":"exam_status"]=record.profile_result;
+  }
+}
+function showStudentExamProfile(student,rows){
+  const panel=$("studentExamProfile");
+  if(!student||String($("studentId").value)!==String(student.id)||!$("studentDialog").open)return;
+  panel.hidden=false;panel.innerHTML=renderStudentExamProfile(student,rows,{license:$("licenseClass").value});
+}
+async function refreshExamRowsForRoster(force=false){
+  if(!token||!me||!["admin","user"].includes(me.role)||!students.length||examRowsFetchPending||
+    (!force&&Date.now()-examRowsFetchedAt<20000))return;
+  const activeToken=token,startedAt=Date.now(),generation=++examRowsGeneration;
+  const task=assistantReadRpc("app_list_exam_schedule_attempts",{p_token:activeToken,p_student_id:null},{proxyTimeoutMs:6500,directTimeoutMs:4500});
+  examRowsFetchPending=task;
+  try{
+    const rows=await task;
+    if(activeToken!==token||generation!==examRowsGeneration||!Array.isArray(rows))return;
+    const grouped=new Map(students.map(s=>[String(s.id),[]]));
+    for(const row of rows){const bucket=grouped.get(String(row.student_id));if(bucket)bucket.push(row)}
+    // A specific profile read may have completed after this roster read started.
+    // Preserve its newer revision and use the per-student response for that dialog.
+    for(const s of students){
+      const id=String(s.id),previous=studentExamRows.get(id);
+      if(previous?.fetchedAt>startedAt)continue;
+      const own=grouped.get(id)||[];own.fetchedAt=startedAt;
+      studentExamRows.set(id,own);useExamRows(s,own);
+    }
+    examRowsFetchedAt=Date.now();
+    safeRender("exam-rows-sync",renderStudents);
+    const active=activeExamStudent();
+    if(active&&studentExamRows.has(String(active.id))){
+      syncVisibleExamFields(active);showStudentExamProfile(active,studentExamRows.get(String(active.id)));
+    }
+  }catch(error){console.warn("[exam-profile] roster history unavailable",error?.message)}
+  finally{if(examRowsFetchPending===task)examRowsFetchPending=null}
+}
+async function loadStudentExamProfile(student){
+  const panel=$("studentExamProfile"),request=++examProfileRequest,id=String(student.id),activeToken=token,startedAt=Date.now();
+  panel.hidden=false;
+  const cached=studentExamRows.get(id);
+  if(cached)showStudentExamProfile(student,cached);
+  else panel.innerHTML='<p class="student-exam-message">Đang tải lịch thi và kết quả…</p>';
+  try{
+    const response=await assistantReadRpc("app_list_exam_schedule_attempts",{p_token:activeToken,p_student_id:id},{proxyTimeoutMs:6500,directTimeoutMs:4500});
+    if(activeToken!==token||request!==examProfileRequest||!$("studentDialog").open||String($("studentId").value)!==id)return;
+    if(!Array.isArray(response))throw new Error("Dữ liệu lịch thi không hợp lệ");
+    const rows=response.filter(row=>String(row.student_id)===id);rows.fetchedAt=startedAt;
+    const existing=studentExamRows.get(id);
+    const current=activeExamStudent()||student;
+    if(!existing||existing.fetchedAt<=startedAt){studentExamRows.set(id,rows);useExamRows(current,rows)}
+    syncVisibleExamFields(current);
+    showStudentExamProfile(current,studentExamRows.get(id)||rows);
+  }catch(error){
+    if(activeToken!==token||request!==examProfileRequest||String($("studentId").value)!==id||!$("studentDialog").open)return;
+    panel.innerHTML='<p class="student-exam-message">Chưa tải được lịch thi. Không thể xác nhận ngày thi đậu lúc này.</p><button type="button" class="student-exam-retry">Tải lại lịch thi</button>';
+    panel.querySelector("button").onclick=()=>void loadStudentExamProfile(activeExamStudent()||student);
+  }
+}
+function resetStudentExamProfile(){
+  ++examProfileRequest;$("studentExamProfile").hidden=true;$("studentExamProfile").replaceChildren();
+}
 function openStudent(s=null){
   if(startupHydrating)return toast("Đang đồng bộ hồ sơ. Vui lòng chờ giây lát trước khi chỉnh sửa.");
+  resetStudentExamProfile();
   const schedule=parseScheduleFromNotes(s?.notes||"")||{dates:{}};
   $("studentForm").reset();$("studentError").textContent="";$("studentId").value=s?.id||"";$("studentTitle").textContent=s?"Sửa thông tin học viên":"Thêm học viên";
   $("name").value=s?.name||"";$("dob").value=s?.date_of_birth||"";$("cccd").value=s?.cccd||"";$("phone").value=s?.phone||"";$("course").value=s?.course||"";$("tuitionTotal").value=s?.tuition_total||"";$("paid").value=s?.paid||"";$("address").value=s?.address||"";$("notes").value=stripScheduleFromNotes(s?.notes||"");$("onlineStart").value=String(schedule.dates?.online_start||"").slice(0,10);$("onlineEnd").value=String(schedule.dates?.online_end||"").slice(0,10);$("photoFile").value="";showPhoto(s?.photo_data||"");
@@ -963,10 +1056,14 @@ function openStudent(s=null){
   setSelect("licenseClass",s?.license_class||"B số tự động");setSelect("profileStatus",s?.profile_status||"Đã ghi nhận");setSelect("onlineStatus",s?.online_status||"Chưa hoàn thành");setSelect("cabinStatus",s?.cabin_status||"Chưa hoàn thành");setSelect("datStatus",s?.dat_status||"Chưa thực hiện");setSelect("graduationStatus",s?.graduation_status||"Chưa hoàn thành");setSelect("examStatus",s?.exam_status||"Chưa thi sát hạch");syncStudentLicenseFields();
   examStatusAtFormOpen=s?{graduation_status:$("graduationStatus").value,exam_status:$("examStatus").value}:null;
   if(me.role==="admin"){$("studentOwner").value=s?.owner_id||$("ownerFilter").value||me.id;$("studentOwner").disabled=Boolean(s)}
-  $("studentDialog").showModal();setTimeout(()=>$("name").focus(),50);
+  $("studentDialog").showModal();setTimeout(()=>$("name").focus(),50);if(s)void loadStudentExamProfile(s);
 }
 $("addStudentBtn").onclick=()=>openStudent();
-$("licenseClass").addEventListener("change",syncStudentLicenseFields);
+$("licenseClass").addEventListener("change",()=>{
+  syncStudentLicenseFields();
+  const active=activeExamStudent();
+  if(active&&studentExamRows.has(String(active.id)))showStudentExamProfile(active,studentExamRows.get(String(active.id)));
+});
 $("photoFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;const ext=file.name.toLowerCase().split(".").pop(),validType=["image/jpeg","image/png"].includes(file.type)&&["jpg","jpeg","png"].includes(ext);if(!validType){e.target.value="";return $("studentError").textContent="Chỉ chấp nhận file ảnh JPG, JPEG hoặc PNG."}if(file.size>10*1024*1024){e.target.value="";return $("studentError").textContent="Ảnh gốc không được lớn hơn 10 MB."}try{$("studentError").textContent="Đang kiểm tra ảnh 3×4 nền trắng…";showPhoto(await compressPhoto(file));$("studentError").textContent=""}catch(err){e.target.value="";$("studentError").textContent=errText(err)}};
 $("removePhotoBtn").onclick=()=>{$("photoFile").value="";showPhoto("")};
 $("studentRows").onclick=async e=>{

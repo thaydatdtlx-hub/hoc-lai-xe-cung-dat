@@ -1,0 +1,33 @@
+/* Scoped to the student profile dialog; keep unrelated layout unchanged. */
+#studentExamProfile{--ep-paper:#fff;--ep-soft:#f2f6fa;--ep-ink:#172d45;--ep-weak:#536a81;--ep-border:#dce5ee;--ep-green:#17683c;--ep-green-bg:#e8f6ed;--ep-red:#a72c32;--ep-red-bg:#fff0f0;--ep-amber:#855215;--ep-amber-bg:#fff2d8;--ep-blue:#1756a0;--ep-blue-bg:#eaf2fe;min-width:0;width:100%;grid-column:1/-1;border:1px solid var(--ep-border);border-radius:14px;padding:14px;background:var(--ep-soft);color:var(--ep-ink);box-sizing:border-box}
+#studentExamProfile[hidden]{display:none!important}
+#studentExamProfile *{box-sizing:border-box}
+#studentExamProfile .student-exam-profile-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+#studentExamProfile .student-exam-profile-head strong{font-size:15px;color:var(--ep-ink)}
+#studentExamProfile .student-exam-profile-head span{font-size:12px;color:var(--ep-weak)}
+#studentExamProfile .student-exam-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+#studentExamProfile .student-exam-profile-grid:has(>article:only-child){grid-template-columns:1fr}
+#studentExamProfile .student-exam-card{min-width:0;padding:12px;border:1px solid var(--ep-border);border-radius:11px;background:var(--ep-paper);color:var(--ep-ink)}
+#studentExamProfile .student-exam-card h3{margin:0 0 9px;color:var(--ep-ink);font-size:14px;line-height:1.35;font-weight:700}
+#studentExamProfile .student-exam-status{display:flex;gap:8px;align-items:flex-start;border-radius:8px;padding:9px 10px;font-weight:750;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+#studentExamProfile [data-tone="done"]{background:var(--ep-green-bg);color:var(--ep-green)}
+#studentExamProfile [data-tone="fail"]{background:var(--ep-red-bg);color:var(--ep-red)}
+#studentExamProfile [data-tone="warning"]{background:var(--ep-amber-bg);color:var(--ep-amber)}
+#studentExamProfile [data-tone="pending"]{background:var(--ep-blue-bg);color:var(--ep-blue)}
+#studentExamProfile .student-exam-dot{display:block;flex:0 0 8px;width:8px;height:8px;border-radius:50%;background:currentColor;margin:6px 0 0}
+#studentExamProfile .student-exam-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 6px}
+#studentExamProfile .student-exam-meta>div{min-width:0;display:grid;gap:3px}
+#studentExamProfile .student-exam-meta span,#studentExamProfile .student-exam-history li small{font-size:12px;color:var(--ep-weak);line-height:1.35}
+#studentExamProfile .student-exam-meta b{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+#studentExamProfile .student-exam-review{border-left:3px solid var(--ep-amber);background:var(--ep-amber-bg);color:var(--ep-amber);border-radius:5px;margin:10px 0 0;padding:8px 9px;font-size:12px;line-height:1.5}
+#studentExamProfile .student-exam-history{margin-top:10px;border-top:1px solid var(--ep-border);padding-top:9px}
+#studentExamProfile .student-exam-history summary{cursor:pointer;color:var(--ep-ink);font-weight:700;font-size:13px;line-height:1.5}
+#studentExamProfile .student-exam-history ul{list-style:none;margin:8px 0 0;padding:0;max-height:230px;overflow-y:auto}
+#studentExamProfile .student-exam-history li{display:grid;grid-template-columns:minmax(82px,1fr) minmax(0,1.4fr);align-items:center;gap:8px;border-top:1px solid var(--ep-border);padding:8px 0;min-width:0}
+#studentExamProfile .student-exam-history li:first-child{border-top:none}
+#studentExamProfile .student-exam-history li>div{display:grid;gap:3px;font-size:13px}
+#studentExamProfile .student-exam-result{display:inline-block;justify-self:end;max-width:100%;padding:5px 7px;border-radius:7px;font-size:12px;line-height:1.45;text-align:right;overflow-wrap:anywhere;font-weight:650}
+#studentExamProfile .student-exam-empty,#studentExamProfile .student-exam-message{margin:8px 0 0;color:var(--ep-weak);font-size:13px;line-height:1.5}
+#studentExamProfile .student-exam-retry{font:inherit;background:transparent;color:var(--ep-blue);border:1px solid var(--ep-border);border-radius:7px;padding:7px 10px;margin-top:8px;cursor:pointer}
+html[data-theme="dark"] #studentExamProfile,html.dark #studentExamProfile,body[data-theme="dark"] #studentExamProfile,body.dark #studentExamProfile,body:has(#app[data-as-dark="true"]) #studentExamProfile{--ep-paper:#1c2a3b;--ep-soft:#132031;--ep-ink:#e8f2fe;--ep-weak:#adbdce;--ep-border:#35465c;--ep-green:#a1edb9;--ep-green-bg:#183d2d;--ep-red:#ffb3b9;--ep-red-bg:#4a252e;--ep-amber:#f8d297;--ep-amber-bg:#4d3a20;--ep-blue:#a8ceff;--ep-blue-bg:#243f64}
+@media(max-width:640px){#studentExamProfile{padding:10px}#studentExamProfile .student-exam-profile-grid{grid-template-columns:1fr}#studentExamProfile .student-exam-card{padding:11px}#studentExamProfile .student-exam-history ul{max-height:240px}}
