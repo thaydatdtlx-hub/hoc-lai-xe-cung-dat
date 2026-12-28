@@ -1,6 +1,7 @@
 import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
 import {summarizeStudentExam,renderStudentExamProfile} from "./student-exam-profile.js";
 import "./student-exam-profile.css";
+import {mountExamWorkCenter} from "./exam-operations-ui.js";
 import {authenticateUnified,managerLoginIdentity,loginDestination,restoredLearnerDestination,isStoredManager} from "./login-flow.js";
 import {hydrateDashboard} from "./dashboard-startup.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
@@ -59,6 +60,7 @@ function isExamPassed(value){const status=normalize(value);return status.include
 function progressTone(v){const n=normalize(v);if(n.includes("thi rot"))return"fail";if(n.includes("dang"))return"doing";if(n.includes("da hoan thanh")||isExamPassed(n))return"done";return"pending"}
 const studentExamRows=new Map();
 let examRowsFetchedAt=0,examRowsFetchPending=null,examRowsGeneration=0;
+let examWorkCenter=null,examWorkReadyToken="",examWorkReadError=false;
 function examProgress(s,type){
   const records=studentExamRows.get(String(s.id));
   if(!records){
@@ -417,6 +419,7 @@ $("theorySummaryList").onclick=event=>{
   $("theorySummaryDialog").close();openTheoryDetail(theoryStudentFromProgress(item));
 };
 const auditLabels={
+  exam_result_batch_updated:"Cập nhật kết quả thi hàng loạt",
   student_created:"Đã tạo hồ sơ học viên",student_updated:"Đã cập nhật hồ sơ học viên",student_moved_to_trash:"Đã chuyển học viên vào thùng rác",student_restored:"Đã khôi phục học viên",student_deleted_permanently:"Đã xóa vĩnh viễn học viên",
   manager_created:"Đã tạo tài khoản quản lý",manager_status_changed:"Đã đổi trạng thái tài khoản quản lý",manager_password_reset:"Đã đặt lại mật khẩu quản lý",
   student_account_created:"Đã tạo tài khoản học viên",student_account_status_changed:"Đã đổi trạng thái tài khoản học viên",student_password_reset:"Đã đặt lại mật khẩu học viên",
@@ -620,8 +623,29 @@ function warningIcon(type){return{attendance:"✓",theory:"600",finance:"₫",pr
 function warningTypeLabel(type){return{attendance:"Chuyên cần",theory:"Lý thuyết",finance:"Học phí",profile:"Hồ sơ",schedule:"Lịch thi",training:"Giờ đào tạo"}[type]||"Cảnh báo"}
 function warningCard(item){return `<article class="early-warning-item severity-${esc(item.severity)}" data-warning-card="${esc(item.id)}"><span class="warning-type-icon">${esc(warningIcon(item.type))}</span><div class="warning-person"><strong>${esc(item.student_name)}</strong><small>${esc(item.student_code||"Chưa có mã")} · ${esc(item.course||item.license_class||"Chưa có khóa")}</small></div><div class="warning-content"><span><b>${esc(EARLY_WARNING_LEVELS[item.severity]?.label||"Cần theo dõi")}</b><em>${esc(warningTypeLabel(item.type))}</em></span><strong>${esc(item.title)}</strong><small>${esc(item.detail)}</small></div><button type="button" data-warning-action="${esc(item.id)}">${esc(item.action_label)} →</button></article>`}
 function warningMatches(item,filter,query){return(filter==="all"||item.severity===filter||item.type===filter)&&(!query||normalize(`${item.student_name} ${item.student_code} ${item.course} ${item.title} ${item.detail}`).includes(query))}
+function renderExamWorkCenter(){
+  if(me?.role!=="admin")return;
+  const host=$("examWorkCenter");if(!host)return;
+  if(!examWorkCenter)examWorkCenter=mountExamWorkCenter(host,{
+    onRefresh:()=>{examWorkReadError=false;examWorkReadyToken="";renderExamWorkCenter();void refreshExamProfileStatuses(true);void refreshExamRowsForRoster(true)},
+    onAction:item=>{
+      const student=students.find(s=>String(s.id)===String(item.student.id));if(!student)return;
+      if(item.group==="license"||item.group==="review")return openStudent(student);
+      if(item.group==="retry"){
+        const p=new URLSearchParams({examStudent:String(student.id),examType:item.type});location.href="/lich-dao-tao.html?"+p;return;
+      }
+      if(item.record?.id){
+        const p=new URLSearchParams({examAttempt:String(item.record.id)});location.href="/lich-dao-tao.html?"+p;
+      }else openStudent(student);
+    }
+  });
+  const ready=examWorkReadyToken===token&&Boolean(token)&&students.every(s=>studentExamRows.has(String(s.id)));
+  examWorkCenter.update({students,records:ready?students.flatMap(s=>studentExamRows.get(String(s.id))||[]):[],ready,
+    message:examWorkReadError?"Không tải được dữ liệu lịch thi. Bấm Tải lại để thử lại.":undefined});
+}
 function renderEarlyWarnings(){
   if(me?.role!=="admin")return;
+  renderExamWorkCenter();
   earlyWarnings=buildEarlyWarnings({students,attendanceRecords,theoryProgress});
   const summary=earlyWarningSummary(earlyWarnings);
   $("warningTotal").textContent=summary.total;$("warningCritical").textContent=summary.critical;$("warningHigh").textContent=summary.high;$("warningStudents").textContent=summary.students;
@@ -1012,13 +1036,13 @@ async function refreshExamRowsForRoster(force=false){
       const own=grouped.get(id)||[];own.fetchedAt=startedAt;
       studentExamRows.set(id,own);useExamRows(s,own);
     }
-    examRowsFetchedAt=Date.now();
+    examRowsFetchedAt=Date.now();examWorkReadyToken=activeToken;examWorkReadError=false;
     safeRender("exam-rows-sync",renderStudents);
     const active=activeExamStudent();
     if(active&&studentExamRows.has(String(active.id))){
       syncVisibleExamFields(active);showStudentExamProfile(active,studentExamRows.get(String(active.id)));
     }
-  }catch(error){console.warn("[exam-profile] roster history unavailable",error?.message)}
+  }catch(error){console.warn("[exam-profile] roster history unavailable",error?.message);if(activeToken===token){examWorkReadyToken="";examWorkReadError=true;renderExamWorkCenter()}}
   finally{if(examRowsFetchPending===task)examRowsFetchPending=null}
 }
 async function loadStudentExamProfile(student){

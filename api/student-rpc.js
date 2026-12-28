@@ -4,7 +4,8 @@ const DEFAULT_MAX_BODY_CHARS=20000;
 const LARGE_BODY_LIMITS=new Map([
   ["app_save_student",1200000],
   ["app_student_update_profile",1000000],
-  ["app_admin_save_training_slot_audience",200000]
+  ["app_admin_save_training_slot_audience",200000],
+  ["app_save_exam_results_batch",100000]
 ]);
 const ALLOWED=new Set([
   "app_unified_login","app_public_site_config","app_student_login","app_login","app_me","app_list_students","app_list_users","app_list_student_accounts",
@@ -12,7 +13,7 @@ const ALLOWED=new Set([
   "app_list_deleted_students","app_list_audit_logs","app_list_student_payments","app_list_attendance_records","app_admin_list_theory_progress",
   "app_list_training_hour_targets","app_student_portal","app_student_me","app_student_update_profile","app_student_logout","app_logout",
   "app_student_list_attendance","app_student_list_payments","app_list_training_sessions","app_list_training_requests","app_list_training_slots",
-  "app_list_exam_schedule_attempts","app_list_exam_profile_statuses","app_save_exam_schedule_attempt","app_course_exam",
+  "app_list_exam_schedule_attempts","app_list_exam_profile_statuses","app_save_exam_schedule_attempt","app_save_exam_results_batch","app_course_exam",
   "app_list_notifications","app_mark_notifications_read","app_notice_v5","app_student_get_theory_progress",
   "app_student_save_exam_attempt_v2","app_public_theory_save_exam_attempt_v2",
   "app_save_push_subscription","app_disable_push_subscription","app_create_push_test_notification","app_get_push_subscription_status","app_get_push_test_status",
@@ -27,7 +28,7 @@ async function upstream(fn,serializedBody,timeoutMs=8000){
 }
 function parsedBody(req){if(req.body&&typeof req.body==="object")return req.body;if(typeof req.body==="string"){try{return JSON.parse(req.body)}catch{return {}}}return {}}
 function bodyLimit(fn){return LARGE_BODY_LIMITS.get(fn)||DEFAULT_MAX_BODY_CHARS}
-function largeRequestMessage(fn){return LARGE_BODY_LIMITS.has(fn)?"Ảnh sau khi nén vẫn quá lớn. Vui lòng chọn ảnh khác hoặc giảm kích thước ảnh.":"Dữ liệu gửi lên quá lớn."}
+function largeRequestMessage(fn){return fn==="app_save_exam_results_batch"?"Danh sách kết quả quá lớn. Vui lòng lọc theo khóa hoặc ngày thi.":LARGE_BODY_LIMITS.has(fn)?"Ảnh sau khi nén vẫn quá lớn. Vui lòng chọn ảnh khác hoặc giảm kích thước ảnh.":"Dữ liệu gửi lên quá lớn."}
 async function pushConfig(res){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);
   try{

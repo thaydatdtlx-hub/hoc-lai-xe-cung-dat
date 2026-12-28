@@ -2,6 +2,7 @@ import {SCHEDULE_FIELDS,embedScheduleInNotes,parseScheduleFromNotes,isMotorcycle
 import {studentRpc} from "./student-rpc-client.js";
 import "./ai-chat.js";
 import {createExamScheduleManager} from "./exam-attempt-schedule.js";
+import {mountBatchExamDialog} from "./exam-operations-ui.js";
 import {lookupCourseKey} from "./course-schedule-lookup.js";
 import {refreshMissingExams} from "./missing-exam.js";
 let studentsLoaded=false;
@@ -896,6 +897,21 @@ async function boot(){
     if(me.role==="admin")await Promise.all([loadTrainingRequests(),loadTrainingSlots()]);
     examManager=createExamScheduleManager({me,students,token,onReload:()=>renderAll()});
     if(examManager)await examManager.load();
+    if(["admin","user"].includes(me.role)&&examManager){
+      const batch=mountBatchExamDialog({me,students,token,getRecords:()=>examManager.getRecords(),reload:async()=>{
+        await examManager.load();
+        if(!examManager.isAvailable())return false;
+        renderAll();return true;
+      },onSaved:count=>toast("Đã đồng bộ "+count+" kết quả thi")});
+      $("openBatchExamBtn").onclick=()=>batch?.open();
+      const params=new URLSearchParams(location.search);
+      if(params.get("batchResults")==="1")batch?.open();
+      else if(params.has("examAttempt")&&examManager.isAvailable())examManager.openById(params.get("examAttempt"));
+      else if(params.has("examStudent")&&examManager.isAvailable()){
+        const id=params.get("examStudent"),type=params.get("examType");
+        if(students.some(s=>String(s.id)===id)&&["exam","graduation"].includes(type))examManager.openStudent(id,type);
+      }
+    }
     if(students.length)renderEditorFields(students[0]);renderAll();renderTrainingRequests();renderTrainingSlots();
     if(coreLoadWarning)showScheduleLoadError(coreLoadWarning);else clearScheduleLoadError();
     if(me.role==="admin"&&!sessionFeatureAvailable)toast("Cần chạy file SQL cập nhật để mở chức năng nhiều buổi");
