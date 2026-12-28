@@ -33,7 +33,7 @@ for(const source of [js,init,firstPaint]){
 assert(css.includes("color-scheme:only light")&&!css.includes('data-hv-theme="dark"'),"CSS must not apply dark mode");
 assert(css.includes(".site-color-control{display:none!important}"),"Cached controls must be hidden");
 assert(css.includes(".mobile-app-brand strong")&&css.includes(".contact-footer__brand strong"),"Preserve responsive brand layout");
-assert(worker.includes('CACHE_NAME="hoclaixecungdat-pwa-v58"'),"PWA must refresh cached old appearance");
+assert(Number(worker.match(/CACHE_NAME="hoclaixecungdat-pwa-v(\d+)"/)?.[1])>=58,"PWA must refresh cached old appearance");
 assert(pkg.includes("validate-color-mode.mjs"),"Build must validate fixed light");
 for(const path of ["index.html","hoc-vien.html","lich-dao-tao.html","250-cau-hoi.html","600-cau-hoi.html","dang-ky-hoc-lai-xe.html"]){
   assert(/<!doctype html>/i.test(read(path)),"Unexpected HTML page: "+path);
