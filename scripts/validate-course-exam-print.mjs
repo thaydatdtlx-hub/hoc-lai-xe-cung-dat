@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {validatePrintRecord,renderCourseExamPrintDocument,answerMark} from "../course-exam-print.js";
+import {validatePrintRecord,renderCourseExamPrintSvg,answerMark,courseExamPrintPath,jpegToA4Pdf} from "../course-exam-print.js";
 const config={A1:{count:25,pass:21},A:{count:25,pass:23},B:{count:30,pass:27},C1:{count:35,pass:32}};
 const fixture=(license,changes={})=>{
   const {count,pass}=config[license];
@@ -9,11 +9,13 @@ const fixture=(license,changes={})=>{
   return {license,rules:{count,pass},round_id:"sample",student_id:"sample",student_name:"Học viên mẫu",student_code:"HV-MAU",course:"K-MAU",title:"Đợt minh họa",date_of_birth:"2000-01-02",started_at:"2026-12-28T06:00:00Z",submitted_at:"2026-12-28T06:16:20Z",attempt_no:1,score:count-2,passed:count-2>=pass,critical_correct:true,questions,...changes};
 };
 for(const license of Object.keys(config)){
-  const data=fixture(license),html=renderCourseExamPrintDocument(data);
+  const data=fixture(license),html=renderCourseExamPrintSvg(data);
   assert.deepEqual(validatePrintRecord(data),data);
-  assert.equal((html.match(/<table class="answer-grid"/g)||[]).length,Math.ceil(config[license].count/15));
+  assert.equal((html.match(/<g class="answer-grid"/g)||[]).length,Math.ceil(config[license].count/15));
   assert.match(html,/BIÊN BẢN KIỂM TRA LÝ THUYẾT/);
-  assert.match(html,/@page\{size:A4 portrait/);
+  assert.match(html,/viewBox="0 0 210 297"/);
+  const blocks=Array.from(html.matchAll(/<g class="answer-grid" data-question-count="(\d+)">([\s\S]*?)<\/g>/g));
+  for(const block of blocks){assert.match(block[2],/<rect[^>]+stroke="#000"/);assert.equal((block[2].match(/<line /g)||[]).length,Number(block[1])+5,"full answer grid borders");}
   assert.match(html,/không phải biên bản sát hạch chính thức/);
   assert.match(html,/28\/12\/2026 13:00:00/);
   assert.match(html,/02\/01\/2000/);
@@ -22,12 +24,15 @@ for(const license of Object.keys(config)){
 }
 const failed=fixture("B");failed.questions[0].selected=3;failed.score--;failed.critical_correct=false;failed.passed=false;
 assert.equal(validatePrintRecord(failed).passed,false);
-assert.match(renderCourseExamPrintDocument(failed),/Không đạt <span class="checkbox" aria-label="Có">X/);
+assert.match(renderCourseExamPrintSvg(failed),/x="71"[^>]*>X<\/text>/);
 assert.throws(()=>validatePrintRecord(fixture("B",{submitted_at:null})),/chưa đủ dữ liệu/);
 assert.throws(()=>validatePrintRecord(fixture("B",{score:0})),/chưa khớp/);
 assert.throws(()=>validatePrintRecord(fixture("B",{questions:fixture("B").questions.slice(1)})),/chưa đủ dữ liệu/);
-const hostile=renderCourseExamPrintDocument(fixture("B",{student_name:'<script>alert(1)</script>',photo_data:'https://evil.example/pic.png'}));
+const hostile=renderCourseExamPrintSvg(fixture("B",{student_name:'<script>alert(1)</script>',photo_data:'https://evil.example/pic.png'}));
 assert.ok(!hostile.includes("<script>"));assert.ok(!hostile.includes("https://evil.example"));assert.match(hostile,/&lt;SCRIPT&gt;/);
+assert.equal(courseExamPrintPath("round","student"),"/bien-ban-kiem-tra.html#round=round&student=student");
+const bytes=jpegToA4Pdf(Uint8Array.from([255,216,255,217]),2480,3508);const pdf=new TextDecoder().decode(bytes);assert.match(pdf,/%PDF-1.4/);assert.match(pdf,/MediaBox \[0 0 595.28 841.89\]/);assert.match(pdf,/\/Count 1/);
+const offset=Number(pdf.match(/startxref\n(\d+)/)[1]);assert.equal(new TextDecoder().decode(bytes.slice(offset,offset+4)),"xref");
 const src=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 assert.match(src("course-exam.js"),/r\.submitted_at&&printRecord/);
 assert.match(src("course-exam.js"),/role!=="admin"\|\|!printRecord/);
@@ -38,4 +43,9 @@ assert.match(sql,/perform public\.app_require_admin\(p_token\);\s*return course_
 assert.match(sql,/submitted_at is not null/);
 assert.match(sql,/with ordinality/i);
 assert.match(sql,/revoke all on function course_exam\.read_print_record\(uuid,uuid\) from public,anon,authenticated/);
-console.log("Course exam print: validated A1/A/B/C1, exact order, X/S/Đ, missing answers, critical failure, admin guard and print-only submitted records.");
+assert.match(src("course-exam-record-entry.js"),/kind!=="manager"/);
+assert.match(src("course-exam-record-entry.js"),/app_course_exam_print_record/);
+assert.match(src("course-exam-record-entry.js"),/download\.href=pdfUrl/);
+assert.match(src("course-exam-record.css"),/@page\{size:A4 portrait;margin:0\}/);
+assert.match(src("vite.config.js"),/courseExamRecord:resolve/);
+console.log("Course exam print: validated A1/A/B/C1, complete vector borders, exact order, X/S/Đ, one-page A4 PDF, admin guard and submitted records.");

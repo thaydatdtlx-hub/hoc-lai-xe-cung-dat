@@ -25,71 +25,127 @@ export function answerMark(q,option){
   if(q.correct===option)return "Đ";
   return "";
 }
-function answerTable(questions){
-  const n=questions.length;
-  const columns='<col style="width:18mm"><col style="width:10mm">'+questions.map(()=>'<col>').join("");
-  const header='<tr><th colspan="2" scope="colgroup">Câu hỏi</th>'+questions.map(q=>'<th scope="col">'+q.position+(q.critical?'<sup>*</sup>':"")+'</th>').join("")+'</tr>';
-  const rows=[1,2,3,4].map(option=>'<tr>'+(option===1?'<th rowspan="4" scope="rowgroup" class="answer-label">Trả lời</th>':"")+'<th scope="row">'+option+'</th>'+questions.map(q=>'<td>'+answerMark(q,option)+'</td>').join("")+'</tr>').join("");
-  return '<table class="answer-grid" style="--grid-part:'+n+'"><colgroup>'+columns+'</colgroup><thead>'+header+'</thead><tbody>'+rows+'</tbody></table>';
+// The same A4 vector artwork is used for on-screen preview, browser printing and PDF.
+// Explicit vector paths draw every grid line, including empty answer cells.
+export const A4={width:210,height:297};
+const font='"Times New Roman", "Liberation Serif", "Noto Serif", serif';
+let measureContext;
+function textWidth(value,size,bold){
+  try{
+    measureContext??=document.createElement("canvas").getContext("2d");
+    measureContext.font=(bold?"bold ":"")+size*96/25.4+"px "+font;
+    return measureContext.measureText(value).width*25.4/96;
+  }catch{return Array.from(value).length*size*.53;}
 }
-const cell=(label,value,extra="")=>'<div class="field '+extra+'"><span>'+esc(label)+'</span><b>'+esc(value||"—")+'</b></div>';
-const markBox=checked=>'<span class="checkbox" aria-label="'+(checked?"Có":"Không")+'">'+(checked?"X":"")+'</span>';
-export function renderCourseExamPrintDocument(input){
+function svgText(x,y,value,{size=3.7,bold=false,anchor="start",maxWidth=0,italic=false,underline=false}={}){
+  const str=String(value??"—").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"").replace(/\s+/g," ").trim()||"—";
+  const width=textWidth(str,size,bold);
+  const fit=maxWidth&&width>maxWidth?' textLength="'+maxWidth+'" lengthAdjust="spacingAndGlyphs"':"";
+  return '<text x="'+x+'" y="'+y+'" font-size="'+size+'" font-weight="'+(bold?"700":"400")+'" text-anchor="'+anchor+'"'+(italic?' font-style="italic"':"")+(underline?' text-decoration="underline"':"")+fit+'>'+esc(str)+'</text>';
+}
+function linesFor(value,width,size,bold,maxLines=2){
+  const words=String(value||"—").replace(/\s+/g," ").trim().split(" ");
+  const lines=[];let line="";
+  for(const word of words){let next=line?line+" "+word:word;
+    if(line&&textWidth(next,size,bold)>width&&lines.length<maxLines-1){lines.push(line);line=word;}else line=next;
+  }
+  if(line)lines.push(line);return lines;
+}
+const line=(x1,y1,x2,y2,stroke=.32)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#000" stroke-width="'+stroke+'" />';
+const rect=(x,y,w,h,stroke=.35)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="#000" stroke-width="'+stroke+'" />';
+function grid(questions,y){
+  const x=10,w=190,label=17,option=9,cell=(w-label-option)/questions.length,row=6.8;
+  let html='<g class="answer-grid" data-question-count="'+questions.length+'">'+rect(x,y,w,row*5,.48);
+  for(let i=1;i<=4;i++)html+=line(i===1?x:x+label,y+i*row,x+w,y+i*row);
+  html+=line(x+label,y+row,x+label,y+row*5)+line(x+label+option,y,x+label+option,y+row*5);
+  for(let i=1;i<questions.length;i++)html+=line(x+label+option+cell*i,y,x+label+option+cell*i,y+5*row);
+  html+=svgText(x+(label+option)/2,y+4.7,"Câu hỏi",{size:3.4,bold:true,anchor:"middle"});
+  html+=svgText(x+label/2,y+3.25*row,"Trả lời",{size:3.3,bold:true,anchor:"middle"});
+  questions.forEach((q,i)=>{const cx=x+label+option+cell*(i+.5);
+    html+=svgText(cx,y+4.7,String(q.position)+(q.critical?"*":""),{size:3.5,bold:true,anchor:"middle"});
+    for(let a=1;a<=4;a++){const mark=answerMark(q,a);if(mark)html+=svgText(cx,y+a*row+4.7,mark,{size:3.6,anchor:"middle",bold:mark!=="X"});}
+  });
+  for(let a=1;a<=4;a++)html+=svgText(x+label+option/2,y+a*row+4.7,a,{size:3.5,anchor:"middle"});
+  return html+'</g>';
+}
+export function renderCourseExamPrintSvg(input){
   const r=validatePrintRecord(input),photo=safePhoto(r.photo_data);
   const unanswered=r.questions.filter(q=>q.selected===null).length,wrong=r.questions.length-r.score-unanswered;
-  const grouped=[];for(let i=0;i<r.questions.length;i+=15)grouped.push(r.questions.slice(i,i+15));
-  const title="Biên bản kiểm tra - "+String(r.student_name||r.student_code||"Học viên");
-  return '<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>'+esc(title)+'</title><style>'+
-`@page{size:A4 portrait;margin:10mm 12mm}
-*{box-sizing:border-box}html,body{margin:0;padding:0}body{background:#e9eef4;color:#111;font:12pt/1.35 "Times New Roman","Liberation Serif",serif}
-.print-tools{position:sticky;top:0;z-index:5;display:flex;justify-content:center;gap:12px;align-items:center;background:#14334d;color:white;padding:12px;font:14px/1.4 system-ui,sans-serif;flex-wrap:wrap}
-.print-tools button{font:inherit;font-weight:700;background:white;color:#16324a;border:0;border-radius:8px;min-height:40px;padding:9px 18px;cursor:pointer}
-.print-tools .primary{background:#1675c5;color:white}
-.preview-scroll{overflow:auto;padding:20px 12px}
-.sheet{width:210mm;min-height:297mm;background:white;margin:0 auto;padding:10mm 12mm;box-shadow:0 3px 18px #25334a31}
-.report-header{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm;text-align:center;font-weight:bold;font-size:12pt;line-height:1.35}
-.report-header>div{flex:1}.report-header small{display:block;font-size:11pt;font-weight:normal;margin-top:2mm}
-.report-header .underline{font-weight:bold;text-decoration:underline;text-underline-offset:2px}
-h1{font-size:18pt;line-height:1.26;text-align:center;margin:5mm 0 5mm;font-weight:bold}
-.identity{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) 30mm;gap:4mm;align-items:start;margin:0 0 6mm}
-.info-column{display:grid;gap:2.25mm;min-width:0}.field{display:grid;grid-template-columns:minmax(24mm,.9fr) minmax(0,1.4fr);gap:2mm;align-items:start;font-size:11pt;line-height:1.28;overflow-wrap:anywhere}.field b{font-weight:bold}.field span{white-space:normal}.field.long{display:block}.field.long b{display:block;margin-top:1mm}
-.photo{border:1px solid #666;width:30mm;height:40mm;display:grid;place-items:center;text-align:center;font-size:10pt;color:#555;align-self:start}
-.photo img{width:100%;height:100%;object-fit:contain;display:block}
-.grids{display:grid;gap:3mm;margin:0}.answer-grid{border-collapse:collapse;table-layout:fixed;width:100%;font-size:10.5pt;break-inside:avoid;page-break-inside:avoid}
-.answer-grid th,.answer-grid td{border:1px solid #202020;text-align:center;vertical-align:middle;padding:0;height:6.1mm;font-weight:normal}
-.answer-grid thead th,.answer-grid .answer-label{font-weight:bold}.answer-grid sup{font-size:8pt;vertical-align:super}
-.answer-grid thead th:first-child{font-size:10pt}.answer-grid .answer-label{font-size:10pt}
-.legend{font-size:10pt;margin:3mm 0 4mm;line-height:1.4}
-.conclusion{margin:0 0 3mm;font-size:12pt;break-inside:avoid}.conclusion h2{font-size:12pt;margin:0 0 1.8mm}.score-line{display:flex;gap:5mm;align-items:center;flex-wrap:wrap;margin-bottom:1.5mm}
-.score-line b{font-size:14pt}.outcome{display:flex;align-items:center;gap:8mm;font-weight:bold;margin-top:2.5mm}.outcome>span{display:flex;align-items:center;gap:3mm}
-.checkbox{width:7mm;height:7mm;border:1px solid #111;display:inline-grid;place-items:center;font-size:12pt;line-height:1}
-.signatures{display:grid;grid-template-columns:1fr 1fr;gap:10mm;text-align:center;margin:5mm 0 3mm;break-inside:avoid;page-break-inside:avoid}
-.signatures strong{font-size:11.5pt;display:block}.signatures small{display:block;font-size:10pt;font-style:italic;margin:1mm 0 16mm}
-.footer{font-size:9pt;text-align:center;border-top:1px solid #aaa;padding-top:2mm;color:#444}
-@media print{html,body{background:#fff}.print-tools{display:none!important}.preview-scroll{overflow:visible;padding:0}.sheet{width:auto;min-height:0;margin:0;padding:0;box-shadow:none;zoom:1!important}.answer-grid,.identity,.conclusion,.signatures{break-inside:avoid}.footer{color:#111}}
-@media screen and (max-width:850px){.preview-scroll{padding:8px}.sheet{margin:0 auto;zoom:var(--preview-scale,1)}.print-tools{justify-content:space-between}}
-`+'</style></head><body><div class="print-tools"><span>Khổ giấy A4 · Biên bản kiểm tra nội bộ</span><button id="printRecordBtn" class="primary" type="button">In / Lưu PDF</button><button id="closeRecordBtn" type="button">Đóng</button></div><main class="preview-scroll"><article class="sheet"><header class="report-header"><div>HỌC LÁI XE CÙNG ĐẠT<small class="underline">BỘ PHẬN ĐÀO TẠO</small></div><div>ĐỢT KIỂM TRA KHÓA HỌC<small>Phiếu kết quả nội bộ</small></div></header><h1>BIÊN BẢN KIỂM TRA LÝ THUYẾT</h1><section class="identity"><div class="info-column">'+
-    cell("Họ và tên:",String(r.student_name||"").toLocaleUpperCase("vi-VN"))+cell("Ngày sinh:",formatDate(r.date_of_birth))+cell("Số định danh:",r.cccd)+cell("Hạng:",r.license)+cell("Mã học viên:",r.student_code)+
-    '</div><div class="info-column">'+cell("Khóa học:",r.course)+cell("Đợt kiểm tra:",r.title,"long")+cell("Ngày kiểm tra:",formatDate(r.started_at))+cell("Bắt đầu:",formatTimestamp(r.started_at))+cell("Kết thúc:",formatTimestamp(r.submitted_at))+cell("Lần kiểm tra:",String(r.attempt_no??1)+" (trong đợt)")+'</div><div class="photo">'+(photo?'<img src="'+esc(photo)+'" alt="Ảnh hồ sơ học viên">':"Chưa có ảnh<br>hồ sơ")+'</div></section><section class="grids" aria-label="Bảng câu trả lời">'+grouped.map(answerTable).join("")+
-    '</section><p class="legend"><b>Chú thích:</b> X: trả lời đúng &nbsp;·&nbsp; S: lựa chọn sai &nbsp;·&nbsp; Đ: đáp án đúng của câu sai hoặc bỏ trống &nbsp;·&nbsp; *: câu điểm liệt.</p><section class="conclusion"><h2>Kết luận:</h2><div class="score-line">Số điểm đạt được: <b>'+r.score+'/'+r.rules.count+'</b> <span>(Đúng '+r.score+' · Sai '+wrong+' · Bỏ trống '+unanswered+')</span></div><div>Câu điểm liệt: <b>'+(r.critical_correct?"Đúng":"Sai hoặc bỏ trống")+'</b> &nbsp;·&nbsp; Ngưỡng đạt: '+r.rules.pass+'/'+r.rules.count+'</div><div class="outcome"><span>Đạt '+markBox(r.passed)+'</span><span>Không đạt '+markBox(!r.passed)+'</span></div></section><section class="signatures"><div><strong>Người coi kiểm tra ký xác nhận</strong><small>(Ký, ghi rõ họ tên)</small></div><div><strong>Học viên ký xác nhận kết quả</strong><small>(Ký, ghi rõ họ tên)</small></div></section><footer class="footer">Biên bản kiểm tra nội bộ của HỌC LÁI XE CÙNG ĐẠT — không phải biên bản sát hạch chính thức.</footer></article></main></body></html>';
-}
-function writeDocument(tab,html){tab.document.open();tab.document.write(html);tab.document.close()}
-export async function openCourseExamPrint(loadRecord){
-  const tab=window.open("about:blank","_blank");
-  if(!tab)throw Error("Trình duyệt đang chặn tab in. Vui lòng cho phép cửa sổ bật lên rồi thử lại.");
-  writeDocument(tab,'<!doctype html><html lang="vi"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đang tải biên bản</title></head><body style="font:16px system-ui,sans-serif;padding:24px">Đang tải biên bản từ bài kiểm tra đã nộp…</body></html>');
-  try{
-    const record=await loadRecord();
-    if(tab.closed)throw Error("Tab in đã được đóng. Vui lòng thử lại.");
-    writeDocument(tab,renderCourseExamPrintDocument(record));
-    const fit=()=>tab.document.querySelector(".sheet")?.style.setProperty("--preview-scale",String(Math.min(1,Math.max(.35,(tab.innerWidth-16)/(210*96/25.4)))));
-    tab.addEventListener("resize",fit);fit();
-    tab.document.getElementById("printRecordBtn").addEventListener("click",()=>tab.print());
-    tab.document.getElementById("closeRecordBtn").addEventListener("click",()=>tab.close());
-    try{tab.opener=null}catch{}
-    tab.focus();
-  }catch(error){
-    if(!tab.closed)writeDocument(tab,'<!doctype html><html lang="vi"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chưa thể in</title></head><body style="font:16px system-ui,sans-serif;padding:24px"><h2>Chưa thể in biên bản</h2><p>'+esc(error?.message||"Vui lòng thử lại.")+'</p><p>Đóng tab và quay lại danh sách kết quả.</p></body></html>');
-    throw error;
+  const text=svgText;let svg='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 210 297" width="210mm" height="297mm" role="img" aria-label="Biên bản kiểm tra lý thuyết khổ A4" font-family="Times New Roman, Liberation Serif, Noto Serif, serif" fill="#000"><title>Biên bản kiểm tra lý thuyết</title><rect width="210" height="297" fill="#fff"/>';
+  svg+=text(55,15,"HỌC LÁI XE CÙNG ĐẠT",{size:4.1,bold:true,anchor:"middle"})+text(55,21,"BỘ PHẬN ĐÀO TẠO",{size:3.6,bold:true,anchor:"middle",underline:true});
+  svg+=text(155,15,"ĐỢT KIỂM TRA KHÓA HỌC",{size:4.1,bold:true,anchor:"middle"})+text(155,21,"Phiếu kết quả nội bộ",{size:3.6,anchor:"middle"});
+  svg+=text(105,33,"BIÊN BẢN KIỂM TRA LÝ THUYẾT",{size:5.5,bold:true,anchor:"middle",maxWidth:190});
+  const left=[["Họ và tên:",String(r.student_name||"").toLocaleUpperCase("vi-VN")],["Ngày sinh:",formatDate(r.date_of_birth)],["Số định danh:",r.cccd],["Hạng:",r.license],["Mã học viên:",r.student_code]];
+  let y=44;
+  for(const [label,value] of left){
+    svg+=text(10,y,label,{size:3.6});
+    const ls=linesFor(value,48,3.6,true,label==="Họ và tên:"?2:1);
+    ls.forEach((s,i)=>svg+=text(37,y+i*4.6,s,{size:3.6,bold:true,maxWidth:48}));
+    y+=Math.max(7,ls.length*4.6+2);
   }
+  y=44;
+  for(const [label,value] of [["Khóa học:",r.course],["Đợt kiểm tra:",r.title],["Ngày kiểm tra:",formatDate(r.started_at)],["Bắt đầu:",formatTimestamp(r.started_at)],["Kết thúc:",formatTimestamp(r.submitted_at)],["Lần kiểm tra:",String(r.attempt_no??1)+" (trong đợt)"]]){
+    const isTitle=label==="Đợt kiểm tra:";
+    svg+=text(89,y,label,{size:3.6});
+    if(isTitle){const ls=linesFor(value,76,3.6,true,2);ls.forEach((s,i)=>svg+=text(89,y+4.6+i*4.6,s,{size:3.6,bold:true,maxWidth:76}));y+=4.6*ls.length+6.3;}
+    else{svg+=text(119,y,value||"—",{size:3.6,bold:true,maxWidth:47});y+=7;}
+  }
+  svg+=rect(170,40,30,40);
+  if(photo)svg+='<image x="170.5" y="40.5" width="29" height="39" preserveAspectRatio="xMidYMid meet" xlink:href="'+esc(photo)+'"/>';
+  else svg+=text(185,58,"Chưa có ảnh",{size:3.15,anchor:"middle"})+text(185,63,"hồ sơ",{size:3.15,anchor:"middle"});
+  // 3 blocks for C1, 2 for other classes. Leave generous signing space.
+  y=99;
+  for(let i=0;i<r.questions.length;i+=15){svg+=grid(r.questions.slice(i,i+15),y);y+=37.5;}
+  y+=2;
+  svg+=text(10,y,"Chú thích: X: trả lời đúng · S: lựa chọn sai · Đ: đáp án đúng của câu sai hoặc bỏ trống · *: câu điểm liệt.",{size:3.05,maxWidth:190});
+  y+=8;
+  svg+=text(10,y,"Kết luận:",{bold:true,size:4});
+  y+=7;
+  svg+=text(10,y,"Số điểm đạt được:",{size:4})+text(51,y,r.score+"/"+r.rules.count,{size:4.7,bold:true})+text(77,y,"(Đúng "+r.score+" · Sai "+wrong+" · Bỏ trống "+unanswered+")",{size:3.6});
+  y+=6;
+  svg+=text(10,y,"Câu điểm liệt: "+(r.critical_correct?"Đúng":"Sai hoặc bỏ trống")+" · Ngưỡng đạt: "+r.rules.pass+"/"+r.rules.count,{size:3.6});
+  y+=8;
+  svg+=text(10,y,"Đạt",{size:4,bold:true})+rect(23,y-5,6,6,.4)+(r.passed?text(26,y-.6,"X",{size:4,bold:true,anchor:"middle"}):"");
+  svg+=text(40,y,"Không đạt",{size:4,bold:true})+rect(68,y-5,6,6,.4)+(!r.passed?text(71,y-.6,"X",{size:4,bold:true,anchor:"middle"}):"");
+  y+=10;
+  svg+=text(55,y,"Người coi kiểm tra ký xác nhận",{size:3.8,bold:true,anchor:"middle",maxWidth:90})+text(155,y,"Học viên ký xác nhận kết quả",{size:3.8,bold:true,anchor:"middle",maxWidth:90});
+  svg+=text(55,y+5,"(Ký, ghi rõ họ tên)",{size:3.3,italic:true,anchor:"middle"})+text(155,y+5,"(Ký, ghi rõ họ tên)",{size:3.3,italic:true,anchor:"middle"});
+  svg+=line(10,282,200,282,.22)+text(105,286.6,"Biên bản kiểm tra nội bộ của HỌC LÁI XE CÙNG ĐẠT — không phải biên bản sát hạch chính thức.",{size:3.0,anchor:"middle",maxWidth:190});
+  return svg+"</svg>";
+}
+export function courseExamPrintPath(roundId,studentId){
+  return "/bien-ban-kiem-tra.html#"+new URLSearchParams({round:roundId,student:studentId});
+}
+export function openCourseExamPrint(roundId,studentId){
+  window.location.assign(courseExamPrintPath(roundId,studentId));
+}
+// Encode a high-resolution JPEG of the exact preview into a one-page A4 PDF.
+// The binary xref uses actual byte offsets, not JS string character counts.
+export function jpegToA4Pdf(jpeg,width,height){
+  if(!(jpeg instanceof Uint8Array)||jpeg[0]!==255||jpeg[1]!==216||!Number.isInteger(width)||!Number.isInteger(height)||width<=0||height<=0)throw Error("Không thể tạo dữ liệu PDF.");
+  const enc=new TextEncoder(),chunks=[],offsets=[0];let length=0;
+  const add=v=>{const b=typeof v==="string"?enc.encode(v):v;chunks.push(b);length+=b.byteLength;};
+  const object=(n,body)=>{offsets[n]=length;add(n+" 0 obj\n");add(body);add("\nendobj\n");};
+  add("%PDF-1.4\n");
+  object(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  object(2,"<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  object(3,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+  offsets[4]=length;add("4 0 obj\n<< /Type /XObject /Subtype /Image /Width "+width+" /Height "+height+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+jpeg.length+" >>\nstream\n");add(jpeg);add("\nendstream\nendobj\n");
+  const draw="q\n595.28 0 0 841.89 0 0 cm\n/Im0 Do\nQ\n";
+  object(5,"<< /Length "+draw.length+" >>\nstream\n"+draw+"endstream");
+  const xref=length;add("xref\n0 6\n0000000000 65535 f \n");for(let i=1;i<=5;i++)add(String(offsets[i]).padStart(10,"0")+" 00000 n \n");
+  add("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+  const bytes=new Uint8Array(length);let at=0;for(const b of chunks){bytes.set(b,at);at+=b.length;}return bytes;
+}
+export async function makeCourseExamPdf(svg){
+  const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
+  try{
+    const img=new Image();
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("Không thể tạo ảnh biên bản."));img.src=url;});
+    const canvas=document.createElement("canvas");canvas.width=2480;canvas.height=3508;
+    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Thiết bị chưa hỗ trợ tạo PDF.");
+    ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    const jpeg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Không thể tạo PDF.")),"image/jpeg",.98));
+    return new Blob([jpegToA4Pdf(new Uint8Array(await jpeg.arrayBuffer()),canvas.width,canvas.height)],{type:"application/pdf"});
+  } finally{URL.revokeObjectURL(url);}
 }

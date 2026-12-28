@@ -132,7 +132,7 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
    const button=e.target.closest("[data-print-round][data-print-student]");
    if(!button||role!=="admin"||!printRecord)return;
    button.disabled=true;button.textContent="Đang tải…";$("ceReportMessage").textContent="";
-   try{await openCourseExamPrint(()=>printRecord(button.dataset.printRound,button.dataset.printStudent));}
+   try{openCourseExamPrint(button.dataset.printRound,button.dataset.printStudent);}
    catch(error){$("ceReportMessage").textContent=error?.message||"Không thể mở biên bản.";}
    finally{button.disabled=false;button.textContent="In biên bản";}
  };
