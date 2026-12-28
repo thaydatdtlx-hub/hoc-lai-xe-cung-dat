@@ -7,6 +7,7 @@ import {createStudentNoticeCenter,createLegacyNoticeViewer} from "./notice-v5.js
 import {fetchExamAttempts,examAttemptEvents} from "./exam-attempt-schedule.js";
 import {isStudentAuthError,normalizeCoreRpcPayload} from "./student-payload.js";
 import {createCourseExamHomeNotice} from "./course-exam-home-notice.js";
+import {requestedNoticeId,withNoticeDestination,consumeRequestedNotice,findOwnedNotice} from "./mobile-app-entry.js";
 
 const $=id=>document.getElementById(id);
 let token=localStorage.getItem("hv_token")||sessionStorage.getItem("hv_token")||"",me=null,student=null,trainingSessions=[],trainingRequests=[],trainingSlots=[],studentPayments=[],studentAttendance=[],studentNotices=[],serverNotices=[],examAttempts=[],theoryProgress=null,forcePasswordChange=false,bookingFeatureAvailable=true,slotFeatureAvailable=true,theoryFeatureAvailable=true,paymentHistoryAvailable=true,attendanceHistoryAvailable=true,studentNotificationFilter="all",notificationTimer=null;
@@ -388,9 +389,9 @@ async function copyPaymentValue(value,successMessage){
 async function loadServerNotifications(){
   try{
     const [rows]=await Promise.all([rpc("app_list_notifications",{p_token:token}),noticeV5.load()]);
-    serverNotices=(rows||[]).map(notice=>({...notice,title:fixNoticeText(notice.title),body:fixNoticeText(notice.body),id:`server-${notice.id}`,server_id:String(notice.id)}));
+    serverNotices=(rows||[]).map(notice=>({...notice,title:fixNoticeText(notice.title),body:fixNoticeText(notice.body),id:`server-${notice.id}`,server_id:String(notice.id)}));return true;
   }catch(error){
-    serverNotices=[];
+    serverNotices=[];return false;
   }
 }
 function isNoticeRead(notice,read){return notice.server_id||notice.manual_id?Boolean(notice.read_at):read.has(notice.id)}
@@ -422,6 +423,21 @@ function renderStudentNotifications(){
       <span class="notification-icon">${esc(notice.icon||"•")}</span>
       <div><div class="notification-item-meta"><span>${esc(notificationCategoryLabels[notificationCategory(notice)]||"Hệ thống")}</span>${noticeTime(notice)?`<time>${esc(noticeTime(notice))}</time>`:""}${!isNoticeRead(notice,read)?"<b>Mới</b>":""}</div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p>${notice.manual_id?`<div>${notice.pending_ack?'<span class="hv5-bell-pending">Cần xác nhận</span>':notice.ack_at?'<span class="hv5-bell-ok">Đã xác nhận</span>':""} ${notice.manual?.reminded&&!notice.ack_at?'<span class="hv5-bell-pending"> · Đã nhắc lại</span>':""}</div><button type="button" class="hv5-bell-open" data-hv5-open="${esc(notice.manual_id)}">Xem thông báo</button>`:`<button type="button" class="hv5-bell-open" data-legacy-notice="${esc(notice.id)}">Xem thông báo</button>`}${notice.href?`<a href="${esc(notice.href)}">${esc(notice.action||"Xem chi tiết")} →</a>`:""}</div>
     </article>`).join(""):`<div class="notification-empty"><span>🔔</span><strong>Chưa có thông báo</strong><p>Các cập nhật của trung tâm sẽ hiển thị tại đây.</p></div>`;
+}
+let openingPushNotice=false;
+async function openRequestedStudentNotice(){
+  const id=requestedNoticeId();if(!id||!token||!me?.id||!student?.id||me.force_change_password||openingPushNotice)return false;
+  openingPushNotice=true;const activeToken=token;
+  try{
+    let notice=findOwnedNotice(serverNotices,id);
+    if(!notice){if(!await loadServerNotifications()){toast("Chưa tải được thông báo. Thử lại khi có mạng.");return false}notice=findOwnedNotice(serverNotices,id)}
+    if(localStorage.getItem("hv_token")!==activeToken&&sessionStorage.getItem("hv_token")!==activeToken)return false;
+    if(me.force_change_password)return false;
+    if(!notice){consumeRequestedNotice();toast("Thông báo không còn khả dụng hoặc không thuộc tài khoản này.");return false}
+    renderStudentNotifications();openLegacyNotice(notice);consumeRequestedNotice();
+    if(!notice.read_at){try{await rpc("app_mark_notifications_read",{p_token:activeToken,p_ids:[notice.server_id]});notice.read_at=new Date().toISOString();renderStudentNotifications()}catch{}}
+    return true;
+  }catch{toast("Chưa mở được thông báo. Vui lòng thử lại.");return false}finally{openingPushNotice=false}
 }
 $("studentNotificationList").addEventListener("click",event=>{const button=event.target.closest("[data-hv5-open]");if(button){void noticeV5.openById(button.dataset.hv5Open);return}const legacy=event.target.closest("[data-legacy-notice]");if(legacy)openLegacyNotice(studentNotices.find(n=>n.id===legacy.dataset.legacyNotice&&!n.manual_id))});
 $("studentNotificationBtn").onclick=async()=>{
@@ -498,17 +514,17 @@ $("studentPasswordForm").onsubmit=async event=>{
   $("studentSavePasswordBtn").disabled=true;
   try{
     await rpc("app_student_change_password",{p_token:token,p_old_password:$("studentOldPassword").value,p_new_password:$("studentNewPassword").value});
-    forcePasswordChange=false;me.force_change_password=false;$("studentPasswordDialog").close();event.target.reset();toast("Đã đổi mật khẩu thành công");courseExamHome.announce();void courseExamHome.refresh();void noticeV5.load().then(()=>{renderStudentNotifications();noticeV5.claim()});
+    forcePasswordChange=false;me.force_change_password=false;$("studentPasswordDialog").close();event.target.reset();toast("Đã đổi mật khẩu thành công");void courseExamHome.refresh();void noticeV5.load().then(async()=>{renderStudentNotifications();if(!await openRequestedStudentNotice()){courseExamHome.announce();noticeV5.claim()}});
   }catch(error){$("studentPasswordError").textContent=error?.message||"Không thể đổi mật khẩu."}
   finally{$("studentSavePasswordBtn").disabled=false}
 };
 $("studentLogoutBtn").onclick=async()=>{
   try{await window.hvDisablePhonePush?.(token)}catch{}
   try{await rpc("app_student_logout",{p_token:token})}catch{}
-  clearAuth();location.replace("/?login=1");
+  consumeRequestedNotice();clearAuth();location.replace("/?login=1");
 };
 async function boot(){
-  if(!token)return location.replace("/?login=1");
+  if(!token)return location.replace(withNoticeDestination("/?login=1"));
   showRuntimeWarning("Đang đồng bộ dữ liệu học viên…");
   const [meResult,studentResult]=await Promise.allSettled([
     rpc("app_student_me",{p_token:token}),
@@ -519,7 +535,7 @@ async function boot(){
   const coreError=meResult.status==="rejected"?meResult.reason:studentResult.status==="rejected"?studentResult.reason:null;
   if(coreError&&isStudentAuthError(coreError)){
     clearAuth();
-    location.replace("/?login=1");
+    location.replace(withNoticeDestination("/?login=1"));
     return;
   }
   if(!me?.id||!student?.id){
@@ -561,7 +577,8 @@ async function boot(){
     }catch{}
   },60000);
   if(me.force_change_password)openPassword(true);
-  else {openInvitedTrainingSlot();courseExamHome.announce();noticeV5.claim()}
+  else if(!await openRequestedStudentNotice()){openInvitedTrainingSlot();courseExamHome.announce();noticeV5.claim()}
+  window.dispatchEvent(new CustomEvent("hv-auth-ready"));
 }
 boot().catch(error=>{
   console.error("[student-portal] Boot failed",error);

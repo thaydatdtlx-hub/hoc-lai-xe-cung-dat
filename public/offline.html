@@ -3,11 +3,18 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#07182f">
-  <title>Đang ngoại tuyến · HỌC LÁI XE CÙNG ĐẠT</title>
+  <meta name="theme-color" content="#ffffff">
+  <title>Chưa kết nối · HỌC LÁI XE CÙNG ĐẠT</title>
   <style>
-    *{box-sizing:border-box}body{display:grid;min-height:100vh;margin:0;padding:24px;place-items:center;background:linear-gradient(145deg,#06172d,#0b3763);font-family:system-ui,-apple-system,sans-serif;color:#fff}.card{width:min(430px,100%);padding:30px;border:1px solid #ffffff24;border-radius:26px;background:#0a2544e8;box-shadow:0 24px 70px #00112680;text-align:center}.card img{width:88px;height:88px;border-radius:22px}.card h1{margin:20px 0 8px;font-size:25px}.card p{margin:0;color:#c7d8e8;line-height:1.6}.card button{min-height:46px;margin-top:22px;padding:0 22px;border:0;border-radius:13px;background:linear-gradient(135deg,#f3ce78,#d9a83d);color:#09233f;font-weight:850}
+    *{box-sizing:border-box}body{display:grid;min-height:100vh;margin:0;padding:24px;place-items:center;background:#eef5fc;font-family:system-ui,-apple-system,sans-serif;color:#153653}.card{width:min(430px,100%);padding:32px 24px;border:1px solid #d6e4f2;border-radius:24px;background:white;box-shadow:0 14px 44px #24548518;text-align:center}.card img{width:88px;height:88px;border-radius:18px}.card h1{margin:20px 0 10px;font-size:25px;line-height:1.25}.card p{margin:0;color:#48647d;line-height:1.6}.card button{min-height:48px;margin-top:24px;padding:0 24px;border:0;border-radius:12px;background:#1667ca;color:white;font:700 15px system-ui;cursor:pointer}.status{margin-top:16px!important;font-size:13px;min-height:20px}
   </style>
 </head>
-<body><main class="card"><img src="/app-icon-192.png" alt="Biểu tượng HỌC LÁI XE CÙNG ĐẠT"><h1>Đang mất kết nối mạng</h1><p>Ứng dụng đã sẵn sàng. Hãy kiểm tra Wi‑Fi hoặc 4G/5G rồi thử kết nối lại để đồng bộ dữ liệu mới nhất.</p><button type="button" onclick="location.reload()">Thử kết nối lại</button></main></body>
+<body><main class="card"><img src="/app-icon-192.png" alt="Biểu tượng HỌC LÁI XE CÙNG ĐẠT"><h1>Chưa kết nối được hệ thống</h1><p>Kiểm tra Wi-Fi hoặc 4G/5G. Dữ liệu chưa được đồng bộ; phiên đăng nhập đã lưu không bị xóa vì mất kết nối.</p><p class="status" id="connectionStatus" role="status" aria-live="polite"></p><button type="button" id="retry">Thử kết nối lại</button></main>
+<script>
+const status=document.getElementById("connectionStatus"),button=document.getElementById("retry");
+function update(){status.textContent=navigator.onLine===false?"Thiết bị đang ngoại tuyến.":"Thiết bị có mạng; bạn có thể thử kết nối lại."}
+window.addEventListener("online",update);window.addEventListener("offline",update);update();
+button.addEventListener("click",()=>{if(navigator.onLine===false){status.textContent="Vẫn chưa có kết nối mạng.";return}button.disabled=true;location.reload()});
+</script>
+</body>
 </html>

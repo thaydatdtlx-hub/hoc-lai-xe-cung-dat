@@ -58,6 +58,7 @@ function saveAuth(token,kind,remember){
   sessionStorage.setItem("hv_token",token);sessionStorage.setItem("hv_auth_kind",kind);
   if(remember){localStorage.setItem("hv_token",token);localStorage.setItem("hv_auth_kind",kind)}
 }
+function preserveMobileNotice(destination){try{const id=new URL(location.href).searchParams.get("hvNotice")||"";if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return destination;const target=new URL(destination,location.origin);target.searchParams.set("hvNotice",id.toLowerCase());return target.pathname+target.search+target.hash}catch{return destination}}
 function currentToken(){return localStorage.getItem("hv_token")||sessionStorage.getItem("hv_token")||""}
 function errorText(error){return error?.message||"Đăng nhập chưa thành công. Vui lòng thử lại."}
 
@@ -87,11 +88,11 @@ function mountMobileLoginStability(){
         }
       }
       if(!result?.token)throw new Error("Máy chủ chưa trả phiên đăng nhập. Vui lòng thử lại.");
-      saveAuth(result.token,kind,remember);
+      saveAuth(result.token,kind,remember);localStorage.setItem("hv_remember_preference",remember?"yes":"no");
       if(remember)localStorage.setItem("hv_saved_user",username);else localStorage.removeItem("hv_saved_user");
-      if(kind==="student")return location.replace("/hoc-vien.html?mobile=3");
+      if(kind==="student")return location.replace(preserveMobileNotice("/hoc-vien.html?mobile=3"));
       if(kind==="public_theory")return location.replace("/600-cau-hoi.html");
-      location.replace("/?login=1");
+      location.replace(preserveMobileNotice("/?login=1"));
     }catch(loginError){
       if(error)error.textContent=errorText(loginError);
       if(button){button.disabled=false;button.removeAttribute("aria-busy")}if(label)label.textContent="Đăng nhập";

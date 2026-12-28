@@ -2,7 +2,8 @@ import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
 import {summarizeStudentExam,renderStudentExamProfile} from "./student-exam-profile.js";
 import "./student-exam-profile.css";
 import {mountExamWorkCenter} from "./exam-operations-ui.js";
-import {authenticateUnified,managerLoginIdentity,loginDestination,restoredLearnerDestination,isStoredManager} from "./login-flow.js";
+import {authenticateUnified,managerLoginIdentity,loginDestination,restoredLearnerDestination,isStoredManager,isDefinitiveSessionError} from "./login-flow.js";
+import {requestedNoticeId,withNoticeDestination,consumeRequestedNotice,findOwnedNotice,installedAppContext,defaultRemember} from "./mobile-app-entry.js";
 import {hydrateDashboard} from "./dashboard-startup.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
 import {studentRpc as assistantReadRpc} from "./student-rpc-client.js";
@@ -21,7 +22,7 @@ let token=localStorage.getItem("hv_token")||sessionStorage.getItem("hv_token")||
 async function rpc(fn,body={}){
   const r=await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`,{method:"POST",headers:{apikey:SUPABASE_KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
   const data=await r.json().catch(()=>null);
-  if(!r.ok)throw new Error(data?.message||data?.details||data?.error||"Không thể kết nối máy chủ");
+  if(!r.ok){const error=new Error(data?.message||data?.details||data?.error||"Không thể kết nối máy chủ");error.status=r.status;throw error}
   return data;
 }
 async function recordAudit(action,entityType="system",entityId="",entityLabel="",details={}){
@@ -170,11 +171,11 @@ async function boot(freshManager=null){
     // A stored learner kind is only a routing hint. The destination still
     // validates the token via app_student_me before showing protected data.
     const restoredDestination=restoredLearnerDestination(authKind,token);
-    if(restoredDestination)return location.replace(restoredDestination);
+    if(restoredDestination)return location.replace(withNoticeDestination(restoredDestination));
     if(authKind==="student"||authKind==="public_theory"){
       me=await rpc("app_student_me",{p_token:token});
       authKind=me.role==="public_theory"?"public_theory":"student";
-      return location.replace(authKind==="public_theory"?"/600-cau-hoi.html":"/hoc-vien.html");
+      return location.replace(withNoticeDestination(authKind==="public_theory"?"/600-cau-hoi.html":"/hoc-vien.html"));
     }
     // Only a fresh, complete identity returned by the successful login RPC may
     // bypass a second app_me call. Restored sessions still require validation.
@@ -186,9 +187,9 @@ async function boot(freshManager=null){
       if(isStoredManager(authKind,token))throw error;
       me=await rpc("app_student_me",{p_token:token});
       authKind=me.role==="public_theory"?"public_theory":"student";
-      return location.replace(authKind==="public_theory"?"/600-cau-hoi.html":"/hoc-vien.html");
+      return location.replace(withNoticeDestination(authKind==="public_theory"?"/600-cau-hoi.html":"/hoc-vien.html"));
     }
-    if(!me?.id)throw new Error("Phiên đăng nhập hết hạn");
+    if(!me?.id)throw new Error("Máy chủ chưa xác nhận được phiên đăng nhập.");
     authKind="manager";
     startupHydrating=true;
     showApp();
@@ -198,8 +199,17 @@ async function boot(freshManager=null){
       if(document.visibilityState!=="visible")return;
       await loadServerNotifications();renderAccountNotifications();
     },60000);
-    if(me.force_change_password)openForcedPassword();
-  }catch(err){clearAuth();showLogin();if(err?.message)$("loginError").textContent=err.message}
+    if(me.force_change_password)openForcedPassword();else await openRequestedManagerNotice();
+    window.dispatchEvent(new CustomEvent("hv-auth-ready"));
+  }catch(err){
+    // A failed network request is not a server-side session revocation.
+    if(isDefinitiveSessionError(err)){clearAuth();showLogin();$("loginError").textContent=errText(err)}
+    else {showLogin();showSessionRetry(err)}
+  }
+}
+function showSessionRetry(error){
+  const msg=$("loginError");msg.textContent="Chưa kết nối được máy chủ. Phiên đăng nhập vẫn được giữ. "+errText(error);
+  let button=$("retrySavedSession");if(!button){button=document.createElement("button");button.id="retrySavedSession";button.type="button";button.className="primary";button.style.cssText="width:100%;min-height:44px;margin:4px 0 8px;background:#e9f2ff;color:#104c88;border:1px solid #c9def6";button.textContent="Thử kết nối lại";msg.after(button);button.onclick=()=>{button.disabled=true;location.reload()}}
 }
 function clearAuth(){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}token="";authKind="";startupHydrating=false;assistantStudentsReady=false;assistantScheduleCache=null;assistantSchedulePending=null;assistantPaymentCache=null;delete window.__THAY_DAT_ADMIN_ASSISTANT_REFRESH__;delete window.__THAY_DAT_ADMIN_ASSISTANT_CONTEXT__;delete window.__THAY_DAT_ADMIN_ASSISTANT_ACTION__;delete window.__THAY_DAT_ADMIN_ASSISTANT_NOTICE__;window.dispatchEvent(new CustomEvent("thaydat:admin-context"))}
 function saveAuth(remember){for(const store of [localStorage,sessionStorage]){store.removeItem("hv_token");store.removeItem("hv_auth_kind")}const store=remember?localStorage:sessionStorage;store.setItem("hv_token",token);store.setItem("hv_auth_kind",authKind)}
@@ -228,13 +238,13 @@ function showApp(){
 function nextPaint(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))}
 
 $("loginForm").onsubmit=async e=>{
-  e.preventDefault();$("loginError").textContent="";$("loginBtn").disabled=true;$("loginBtn").setAttribute("aria-busy","true");$("loginBtn").querySelector("span").textContent="Đang đăng nhập…";
+  e.preventDefault();$("retrySavedSession")?.remove();$("loginError").textContent="";$("loginBtn").disabled=true;$("loginBtn").setAttribute("aria-busy","true");$("loginBtn").querySelector("span").textContent="Đang đăng nhập…";
   try{
     const username=$("username").value.trim(),remember=$("rememberLogin").checked;
     const result=await authenticateUnified(username,$("password").value,rpc);
-    token=result.token;authKind=result.kind;saveAuth(remember);
+    token=result.token;authKind=result.kind;saveAuth(remember);localStorage.setItem("hv_remember_preference",remember?"yes":"no");
     if(remember)localStorage.setItem("hv_saved_user",username);else localStorage.removeItem("hv_saved_user");
-    const destination=loginDestination(authKind);
+    const destination=withNoticeDestination(loginDestination(authKind));
     // The learner/theory page validates the token itself before loading data.
     // Do not repeat app_student_me here after a successful login.
     if(destination)return location.replace(destination);
@@ -275,7 +285,7 @@ $("publicRegisterForm").onsubmit=async event=>{
       :message;
   }finally{button.disabled=false;button.textContent="Tạo tài khoản & bắt đầu học"}
 };
-$("logoutBtn").onclick=async()=>{busy(true);try{await window.hvDisablePhonePush?.(token)}catch{}try{await rpc("app_logout",{p_token:token})}catch{}clearAuth();location.reload()};
+$("logoutBtn").onclick=async()=>{busy(true);try{await window.hvDisablePhonePush?.(token)}catch{}try{await rpc("app_logout",{p_token:token})}catch{}consumeRequestedNotice();clearAuth();location.reload()};
 
 async function loadStudentList(){
   const rows=await rpc("app_list_students",{p_token:token,p_owner_id:me.role==="admin"?($("ownerFilter").value||null):null})||[];
@@ -476,9 +486,9 @@ $("deletedStudentList").onclick=async event=>{
 async function loadServerNotifications(){
   try{
     const rows=await rpc("app_list_notifications",{p_token:token})||[];
-    serverNotices=rows.map(notice=>({...notice,title:fixNoticeText(notice.title),body:fixNoticeText(notice.body),id:`server-${notice.id}`,server_id:String(notice.id)}));
+    serverNotices=rows.map(notice=>({...notice,title:fixNoticeText(notice.title),body:fixNoticeText(notice.body),id:`server-${notice.id}`,server_id:String(notice.id)}));return true;
   }catch(error){
-    serverNotices=[];
+    serverNotices=[];return false;
   }
 }
 function isNoticeRead(notice,read){return notice.server_id?Boolean(notice.read_at):read.has(notice.id)}
@@ -675,6 +685,20 @@ $("warningViewAll").onclick=()=>{warningFilter="all";$("warningDialogSearch").va
 $("warningDialogList").onclick=handleWarningAction;$("warningDialogSearch").oninput=renderWarningDialog;
 document.querySelectorAll("[data-warning-filter]").forEach(button=>button.onclick=()=>{warningFilter=button.dataset.warningFilter;renderWarningDialog()});
 const openLegacyNotice=createLegacyNoticeViewer();
+let openingPushNotice=false;
+async function openRequestedManagerNotice(){
+  const id=requestedNoticeId();if(!id||!me?.id||me.force_change_password||!token||openingPushNotice)return false;
+  openingPushNotice=true;const activeToken=token;
+  try{
+    let notice=findOwnedNotice(serverNotices,id);
+    if(!notice){if(!await loadServerNotifications()){toast("Chưa tải được thông báo. Thử lại khi có mạng.");return false}notice=findOwnedNotice(serverNotices,id)}
+    if(token!==activeToken||!me?.id||me.force_change_password||(localStorage.getItem("hv_token")!==activeToken&&sessionStorage.getItem("hv_token")!==activeToken))return false;
+    if(!notice){consumeRequestedNotice();toast("Thông báo không còn khả dụng hoặc không thuộc tài khoản này.");return false}
+    renderAccountNotifications();openLegacyNotice(notice);consumeRequestedNotice();
+    if(!notice.read_at){try{await rpc("app_mark_notifications_read",{p_token:activeToken,p_ids:[notice.server_id]});notice.read_at=new Date().toISOString();renderAccountNotifications()}catch{}}
+    return true;
+  }catch{toast("Chưa mở được thông báo. Vui lòng thử lại.");return false}finally{openingPushNotice=false}
+}
 function renderAccountNotifications(){
   accountNotices=mergedAccountNotices();
   const read=readNoticeIds(me),unread=accountNotices.filter(notice=>!isNoticeRead(notice,read)).length;
@@ -1615,7 +1639,7 @@ $("userList").onclick=async event=>{
 
 function openForcedPassword(){forcePasswordChange=true;$("passwordNotice").textContent="Đây là lần đăng nhập đầu tiên. Anh cần đổi mật khẩu trước khi tiếp tục.";$("passwordClose").classList.add("hidden");$("passwordCancel").classList.add("hidden");$("passwordDialog").showModal()}
 $("changePasswordBtn").onclick=()=>{forcePasswordChange=false;$("passwordNotice").textContent="Mật khẩu mới phải có ít nhất 8 ký tự.";$("passwordClose").classList.remove("hidden");$("passwordCancel").classList.remove("hidden");$("passwordError").textContent="";$("passwordDialog").showModal()};
-$("passwordForm").onsubmit=async e=>{e.preventDefault();$("passwordError").textContent="";if($("newOwnPassword").value!==$("confirmOwnPassword").value)return $("passwordError").textContent="Hai lần nhập mật khẩu mới không giống nhau.";$("savePasswordBtn").disabled=true;try{await rpc("app_change_password",{p_token:token,p_old_password:$("oldPassword").value,p_new_password:$("newOwnPassword").value});forcePasswordChange=false;me.force_change_password=false;$("passwordDialog").close();e.target.reset();toast("Đã đổi mật khẩu thành công")}catch(err){$("passwordError").textContent=errText(err)}finally{$("savePasswordBtn").disabled=false}};
+$("passwordForm").onsubmit=async e=>{e.preventDefault();$("passwordError").textContent="";if($("newOwnPassword").value!==$("confirmOwnPassword").value)return $("passwordError").textContent="Hai lần nhập mật khẩu mới không giống nhau.";$("savePasswordBtn").disabled=true;try{await rpc("app_change_password",{p_token:token,p_old_password:$("oldPassword").value,p_new_password:$("newOwnPassword").value});forcePasswordChange=false;me.force_change_password=false;$("passwordDialog").close();e.target.reset();toast("Đã đổi mật khẩu thành công");void openRequestedManagerNotice()}catch(err){$("passwordError").textContent=errText(err)}finally{$("savePasswordBtn").disabled=false}};
 document.querySelectorAll("dialog .close").forEach(b=>b.onclick=()=>{const d=b.closest("dialog");if(d===$("passwordDialog")&&forcePasswordChange)return;d.close()});
 document.querySelectorAll("dialog").forEach(d=>d.addEventListener("cancel",e=>{if(d===$("passwordDialog")&&forcePasswordChange)e.preventDefault()}));
 
@@ -1879,7 +1903,8 @@ $("excelShareBtn").onclick=async()=>{
 };
 
 const savedUsername=localStorage.getItem("hv_saved_user")||"";
-if(savedUsername){$("username").value=savedUsername;$("rememberLogin").checked=true}
+if(savedUsername)$("username").value=savedUsername;
+$("rememberLogin").checked=defaultRemember({savedUser:savedUsername,preference:localStorage.getItem("hv_remember_preference")||"",installed:installedAppContext()});
 $("togglePassword").onclick=()=>{
   const show=$("password").type==="password";
   $("password").type=show?"text":"password";

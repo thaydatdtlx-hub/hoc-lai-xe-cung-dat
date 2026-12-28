@@ -61,17 +61,19 @@ async function refresh(){
   controls.toggle.disabled=false;
   if(!authToken()){setUi(false);setStatus("Đăng nhập để bật thông báo điện thoại.");return}
   if(Notification.permission==="denied"){setUi(false);setStatus("Thông báo bị chặn. Hãy cho phép trong Cài đặt điện thoại hoặc trình duyệt.","warning");return}
-  refreshing=true;
+  refreshing=true;const activeToken=authToken();
   try{
     // Warm the public same-origin config and worker before the user's permission gesture.
     const [key,subscription]=await Promise.all([getVapidKey(),currentSubscription()]);
+    if(authToken()!==activeToken)return;
     if(subscription&&Notification.permission==="granted"&&sameKey(subscription,key)){
-      const status=await rpc("app_get_push_subscription_status",{p_token:authToken(),p_endpoint:subscription.endpoint});
+      const status=await rpc("app_get_push_subscription_status",{p_token:activeToken,p_endpoint:subscription.endpoint});
+      if(authToken()!==activeToken)return;
       setUi(status?.active===true);
       if(!enabled)setStatus("Thiết bị cần đăng ký lại. Bấm Bật thông báo điện thoại.","warning");
     }else{setUi(false);setStatus("Bật một lần để nhận thông báo cả khi đã đóng ứng dụng.")}
-  }catch(error){setUi(false);setStatus(friendlyError(error),"warning")}
-  finally{refreshing=false}
+  }catch(error){if(authToken()===activeToken){setUi(false);setStatus(friendlyError(error),"warning")}}
+  finally{refreshing=false;if(authToken()!==activeToken)queueMicrotask(()=>void refresh())}
 }
 async function disablePhonePush(token=authToken()){
   if(!supported())return;
@@ -86,7 +88,7 @@ async function togglePush(){
   if(!controls||busy)return;
   busy=true;controls.toggle.disabled=true;
   try{
-    if(!authToken())throw new Error("Vui lòng đăng nhập trước khi bật thông báo.");
+    const activeToken=authToken();if(!activeToken)throw new Error("Vui lòng đăng nhập trước khi bật thông báo.");
     if(isIos()&&!isStandalone())throw new Error("Trên iPhone, hãy Thêm vào MH chính rồi mở ứng dụng từ biểu tượng Học lái xe cùng Đạt.");
     if(!supported())throw new Error("Thiết bị chưa hỗ trợ Web Push.");
     if(enabled){
@@ -100,9 +102,11 @@ async function togglePush(){
     let subscription=await registration.pushManager.getSubscription();
     if(subscription&&!sameKey(subscription,key)){await subscription.unsubscribe();subscription=null}
     if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:applicationServerKey(key)});
-    const saved=await rpc("app_save_push_subscription",{p_token:authToken(),p_subscription:subscription.toJSON(),p_user_agent:navigator.userAgent});
+    if(authToken()!==activeToken)throw new Error("Tài khoản đã thay đổi. Vui lòng bật lại thông báo.");
+    const saved=await rpc("app_save_push_subscription",{p_token:activeToken,p_subscription:subscription.toJSON(),p_user_agent:navigator.userAgent});
     if(saved!==true)throw new Error("Máy chủ chưa xác nhận đăng ký thiết bị.");
-    const status=await rpc("app_get_push_subscription_status",{p_token:authToken(),p_endpoint:subscription.endpoint});
+    const status=await rpc("app_get_push_subscription_status",{p_token:activeToken,p_endpoint:subscription.endpoint});
+    if(authToken()!==activeToken)throw new Error("Tài khoản đã thay đổi. Vui lòng bật lại thông báo.");
     if(!status?.active)throw new Error("Thiết bị chưa được kích hoạt. Vui lòng bật lại.");
     setUi(true);setStatus("Đã bật. Nhấn Gửi thử để kiểm tra thông báo ngoài màn hình.","success");
   }catch(error){setStatus(friendlyError(error),"warning")}
@@ -129,6 +133,8 @@ async function testPush(){
 if(controls){
   controls.toggle.addEventListener("click",togglePush);controls.test.addEventListener("click",testPush);void refresh();
   document.addEventListener("click",event=>{if(event.target instanceof Element&&event.target.closest("#notificationBtn,#studentNotificationBtn"))void refresh()});
+  window.addEventListener("hv-auth-ready",()=>{void refresh()});
+  window.addEventListener("online",()=>{void refresh()});
   window.addEventListener("focus",()=>{void refresh()});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refresh()});
 }

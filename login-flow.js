@@ -59,5 +59,5 @@ export function isStoredManager(kind,token){
   return kind==="manager"&&typeof token==="string"&&token.startsWith("hvmgr_");
 }
 export function isDefinitiveSessionError(error){
-  return /phiên đăng nhập.*(?:không hợp lệ|hết hạn)|invalid.*session|session.*expired/i.test(String(error?.message||""));
+  return /phiên (?:đăng nhập|quản trị|học viên).*(?:không hợp lệ|hết hạn)|invalid.*session|session.*expired|không phải tài khoản học viên/i.test(String(error?.message||""));
 }
