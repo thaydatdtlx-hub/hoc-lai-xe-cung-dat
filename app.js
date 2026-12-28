@@ -2,6 +2,7 @@ import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
 import {summarizeStudentExam,renderStudentExamProfile} from "./student-exam-profile.js";
 import "./student-exam-profile.css";
 import {mountExamWorkCenter} from "./exam-operations-ui.js";
+import {mountExamReadiness} from "./exam-readiness-ui.js";
 import {authenticateUnified,managerLoginIdentity,loginDestination,restoredLearnerDestination,isStoredManager} from "./login-flow.js";
 import {hydrateDashboard} from "./dashboard-startup.js";
 import {embedScheduleInNotes,parseScheduleFromNotes,stripScheduleFromNotes,SCHEDULE_FIELDS} from "./schedule-data.js";
@@ -61,6 +62,7 @@ function progressTone(v){const n=normalize(v);if(n.includes("thi rot"))return"fa
 const studentExamRows=new Map();
 let examRowsFetchedAt=0,examRowsFetchPending=null,examRowsGeneration=0;
 let examWorkCenter=null,examWorkReadyToken="",examWorkReadError=false;
+let examReadinessPanel=null;
 function examProgress(s,type){
   const records=studentExamRows.get(String(s.id));
   if(!records){
@@ -623,6 +625,30 @@ function warningIcon(type){return{attendance:"✓",theory:"600",finance:"₫",pr
 function warningTypeLabel(type){return{attendance:"Chuyên cần",theory:"Lý thuyết",finance:"Học phí",profile:"Hồ sơ",schedule:"Lịch thi",training:"Giờ đào tạo"}[type]||"Cảnh báo"}
 function warningCard(item){return `<article class="early-warning-item severity-${esc(item.severity)}" data-warning-card="${esc(item.id)}"><span class="warning-type-icon">${esc(warningIcon(item.type))}</span><div class="warning-person"><strong>${esc(item.student_name)}</strong><small>${esc(item.student_code||"Chưa có mã")} · ${esc(item.course||item.license_class||"Chưa có khóa")}</small></div><div class="warning-content"><span><b>${esc(EARLY_WARNING_LEVELS[item.severity]?.label||"Cần theo dõi")}</b><em>${esc(warningTypeLabel(item.type))}</em></span><strong>${esc(item.title)}</strong><small>${esc(item.detail)}</small></div><button type="button" data-warning-action="${esc(item.id)}">${esc(item.action_label)} →</button></article>`}
 function warningMatches(item,filter,query){return(filter==="all"||item.severity===filter||item.type===filter)&&(!query||normalize(`${item.student_name} ${item.student_code} ${item.course} ${item.title} ${item.detail}`).includes(query))}
+function renderExamReadiness(){
+  if(me?.role!=="admin")return;
+  const host=$("examReadinessDashboard");if(!host)return;
+  if(!examReadinessPanel)examReadinessPanel=mountExamReadiness(host,{
+    onAction:(action,id)=>{
+      const student=students.find(s=>String(s.id)===String(id));if(!student)return;
+      if(action==="theory")return openTheoryDetail(student);
+      if(action==="finance")return openPaymentLedger(student);
+      if(action==="attendance")return openAttendance(student);
+      if(action==="schedule"){
+        const p=new URLSearchParams({examStudent:id,examType:"exam"});location.href="/lich-dao-tao.html?"+p;return;
+      }
+      return openStudent(student);
+    },
+    onRefresh:async()=>{
+      await Promise.allSettled([loadStudents(),loadAttendanceFeature()]);
+      safeRender("exam-readiness-refresh",renderExamReadiness);
+    }
+  });
+  const examReady=Boolean(token)&&(!students.length||examWorkReadyToken===token&&students.every(s=>studentExamRows.has(String(s.id))));
+  examReadinessPanel.update({students,theoryProgress,attendanceRecords,
+    examRecords:examReady?students.flatMap(s=>studentExamRows.get(String(s.id))||[]):[],
+    theoryReady:theoryProgressReady,attendanceReady,examReady,loading:startupHydrating});
+}
 function renderExamWorkCenter(){
   if(me?.role!=="admin")return;
   const host=$("examWorkCenter");if(!host)return;
@@ -642,6 +668,7 @@ function renderExamWorkCenter(){
   const ready=examWorkReadyToken===token&&Boolean(token)&&students.every(s=>studentExamRows.has(String(s.id)));
   examWorkCenter.update({students,records:ready?students.flatMap(s=>studentExamRows.get(String(s.id))||[]):[],ready,
     message:examWorkReadError?"Không tải được dữ liệu lịch thi. Bấm Tải lại để thử lại.":undefined});
+  safeRender("renderExamReadiness",renderExamReadiness);
 }
 function renderEarlyWarnings(){
   if(me?.role!=="admin")return;

@@ -312,6 +312,7 @@ html[data-hv-theme="dark"] #theoryProgressDialog .history-recovered{color:#b6c9d
             <button class="mobile-module-card tone-gold" type="button" data-mobile-click="addStudentBtn"><span><b><i data-mobile-icon="userPlus"></i></b></span><strong>Thêm học viên</strong><small>Tạo hồ sơ mới</small></button>
             <a class="mobile-module-card tone-blue" href="/lich-dao-tao.html"><span><b><i data-mobile-icon="calendar"></i></b></span><strong>Lịch đào tạo</strong><small>Xếp lịch và ca học</small></a>
             <a class="mobile-module-card tone-violet admin-only hidden" href="/600-cau-hoi.html"><span><b>600</b></span><strong>Lý thuyết</strong><small>Theo dõi tiến độ</small></a>
+            <a class="mobile-module-card tone-green admin-only hidden" href="#examReadinessDashboard"><span><b><i data-mobile-icon="check"></i></b></span><strong>Sẵn sàng dự thi</strong><small>Rà soát trước kỳ thi</small></a>
             <button class="mobile-module-card tone-green admin-only hidden" type="button" data-mobile-click="attendanceBtn"><span><b><i data-mobile-icon="clipboard"></i></b></span><strong>Điểm danh</strong><small>Giờ học thực tế</small></button>
             <button class="mobile-module-card tone-cyan admin-only hidden" type="button" data-mobile-click="adminReportBtn"><span><b><i data-mobile-icon="chart"></i></b></span><strong>Báo cáo Admin</strong><small>Tổng hợp đào tạo</small></button>
             <button class="mobile-module-card tone-orange admin-only hidden" type="button" data-mobile-click="drivingRefreshAdminBtn"><span><b><i data-mobile-icon="car"></i></b></span><strong>Đăng ký bổ túc</strong><small>Tiếp nhận khách mới</small></button>
@@ -341,6 +342,7 @@ html[data-hv-theme="dark"] #theoryProgressDialog .history-recovered{color:#b6c9d
         <button id="usersBtn" class="admin-only hidden">Tài khoản quản lý</button>
         <button id="publicTheoryAccountsBtn" class="admin-only hidden">Người học bên ngoài</button>
         <button id="attendanceBtn" class="attendance-toolbar-btn admin-only hidden" type="button"><span aria-hidden="true">✓</span><strong>ĐIỂM DANH</strong></button>
+        <a class="schedule-link admin-only hidden" href="#examReadinessDashboard"><span aria-hidden="true">✓</span><strong>SẴN SÀNG DỰ THI</strong></a>
         <button id="adminReportBtn" class="report-toolbar-btn admin-only hidden" type="button"><span aria-hidden="true">▤</span><strong>BÁO CÁO ADMIN</strong></button>
         <button id="drivingRefreshAdminBtn" class="refresh-admin-btn admin-only hidden" type="button"><span aria-hidden="true">🚘</span><strong>ĐĂNG KÝ BỔ TÚC</strong><small id="drivingRefreshToolbarCount">Khách mới</small></button>
         <button id="operationsBtn" class="operations-btn admin-only hidden" type="button"><span aria-hidden="true">↺</span><strong>THÙNG RÁC &amp; NHẬT KÝ</strong><small id="trashToolbarCount">An toàn dữ liệu</small></button>
@@ -415,6 +417,8 @@ html[data-hv-theme="dark"] #theoryProgressDialog .history-recovered{color:#b6c9d
         </div>
         <p id="attendanceDatabaseNotice" class="attendance-database-notice hidden">Cần chạy file <b>CAP-NHAT-DIEM-DANH-BAO-CAO.sql</b> trong Supabase để kích hoạt.</p>
       </section>
+
+      <section id="examReadinessDashboard" class="exam-readiness admin-only hidden" aria-labelledby="erTitle"></section>
 
       <section id="earlyWarningDashboard" class="early-warning-dashboard admin-only hidden" aria-labelledby="earlyWarningTitle">
         <div class="early-warning-head"><div><p>CẢNH BÁO SỚM · BƯỚC 6</p><h2 id="earlyWarningTitle">Học viên cần hỗ trợ</h2><span>Tự động phân tích chuyên cần, lý thuyết, học phí, hồ sơ và giờ đào tạo.</span></div><button id="warningViewAll" type="button">Xem tất cả cảnh báo →</button></div>
