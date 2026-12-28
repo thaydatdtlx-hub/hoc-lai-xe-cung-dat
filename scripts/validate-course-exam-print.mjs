@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {validatePrintRecord,renderCourseExamPrintSvg,answerMark,courseExamPrintPath,jpegToA4Pdf} from "../course-exam-print.js";
+import {validatePrintRecord,renderCourseExamPrintSvg,answerMark,courseExamPrintPath,jpegToA4Pdf,makeCourseExamPng} from "../course-exam-print.js";
 const config={A1:{count:25,pass:21},A:{count:25,pass:23},B:{count:30,pass:27},C1:{count:35,pass:32}};
 const fixture=(license,changes={})=>{
   const {count,pass}=config[license];
@@ -43,9 +43,19 @@ assert.match(sql,/perform public\.app_require_admin\(p_token\);\s*return course_
 assert.match(sql,/submitted_at is not null/);
 assert.match(sql,/with ordinality/i);
 assert.match(sql,/revoke all on function course_exam\.read_print_record\(uuid,uuid\) from public,anon,authenticated/);
+assert.match(src("course-exam-record-entry.js"),/import \{renderCourseExamPrintSvg,renderCourseExamCanvas,makeCourseExamPdf,makeCourseExamPng\}/);
 assert.match(src("course-exam-record-entry.js"),/kind!=="manager"/);
 assert.match(src("course-exam-record-entry.js"),/app_course_exam_print_record/);
-assert.match(src("course-exam-record-entry.js"),/download\.href=pdfUrl/);
+assert.match(src("course-exam-record-entry.js"),/pdfUrl=enableDownload\(download,pdf,filename\+"\.pdf"\)/);
+assert.match(src("course-exam-record-entry.js"),/pngUrl=enableDownload\(pngDownload,png,filename\+"\.png"\)/);
+assert.match(src("course-exam-record-entry.js"),/navigator\.share\(\{files:\[file\]\}\)/);
+assert.match(src("course-exam-record-entry.js"),/sharePng\.hidden=!canShareFile\(pngFile\)/);
+const fakePng = new Blob([Uint8Array.from([137,80,78,71,13,10,26,10])],{type:"image/png"});
+const png=await makeCourseExamPng({toBlob:(cb,type)=>{assert.equal(type,"image/png");cb(fakePng);}});
+assert.equal(png.type,"image/png");assert.equal(png.size,8);
+await assert.rejects(()=>makeCourseExamPng({toBlob:cb=>cb(null)}),/Không thể tạo tệp PNG/);
+assert.match(src("bien-ban-kiem-tra.html"),/id="recordSharePng"[^>]*>Chia sẻ ảnh PNG/);
+assert.match(src("bien-ban-kiem-tra.html"),/id="recordPng"[^>]*>Tải ảnh PNG/);
 assert.match(src("course-exam-record.css"),/@page\{size:A4 portrait;margin:0\}/);
 assert.match(src("vite.config.js"),/courseExamRecord:resolve/);
-console.log("Course exam print: validated A1/A/B/C1, complete vector borders, exact order, X/S/Đ, one-page A4 PDF, admin guard and submitted records.");
+console.log("Course exam print: validated A1/A/B/C1, complete vector borders, exact order, X/S/Đ, one-page A4 PDF, lossless PNG export, native file sharing and download fallback, admin guard and submitted records.");
