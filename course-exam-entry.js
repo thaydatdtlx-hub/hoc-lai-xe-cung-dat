@@ -5,4 +5,4 @@ if(!token||!["manager","student"].includes(kind)){
  document.getElementById("ceGateText").textContent="Vui lòng đăng nhập bằng tài khoản Admin hoặc học viên được giao.";
  document.getElementById("ceSubtitle").textContent="Đăng nhập để sử dụng chức năng kiểm tra khóa học.";
  document.getElementById("ceLogin").hidden=false;
-}else mountCourseExam({call:(action,data)=>studentRpc("app_course_exam",{p_token:token,p_action:action,p_data:data}),role:kind==="manager"?"admin":"student"});
+}else mountCourseExam({call:(action,data)=>studentRpc("app_course_exam",{p_token:token,p_action:action,p_data:data}),role:kind==="manager"?"admin":"student",printRecord:kind==="manager"?(roundId,studentId)=>studentRpc("app_course_exam_print_record",{p_token:token,p_round_id:roundId,p_student_id:studentId}):null});

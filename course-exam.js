@@ -1,5 +1,6 @@
 import {renderExamResultNotice} from "./exam-result-notice.js";
-export function mountCourseExam({call, role, demo=false, getQuestionBank=async()=>{const r=await fetch("/data/600-cau-hoi-2025.json");if(!r.ok)throw Error("Không tải được ngân hàng câu hỏi.");return r.json();}}){
+import {openCourseExamPrint} from "./course-exam-print.js";
+export function mountCourseExam({call, role, printRecord=null, demo=false, getQuestionBank=async()=>{const r=await fetch("/data/600-cau-hoi-2025.json");if(!r.ok)throw Error("Không tải được ngân hàng câu hỏi.");return r.json();}}){
  const $=id=>document.getElementById(id), esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const statusNames={scheduled:"Chưa mở",open:"Đang mở",closed:"Đã đóng",started:"Đang làm",passed:"Đạt",failed:"Không đạt",absent:"Chưa dự thi"};
  const fmt=new Intl.DateTimeFormat("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short",hourCycle:"h23"});
@@ -55,9 +56,9 @@ export function mountCourseExam({call, role, demo=false, getQuestionBank=async()
    finally{loading=false;$("ceRefresh").disabled=false;}
  }
  async function report(id){
-   error("");try{const data=await call("report",{id});const rows=data.rows||[];$("ceReportTitle").textContent=data.title;
+   error("");$("ceReportMessage").textContent="";try{const data=await call("report",{id});const rows=data.rows||[];$("ceReportTitle").textContent=data.title;
      $("ceReportStats").innerHTML=metrics([["Được giao",rows.length],["Đạt",rows.filter(r=>r.status==="passed").length],["Không đạt",rows.filter(r=>r.status==="failed").length],["Chưa dự thi",rows.filter(r=>r.status==="absent").length]]);
-     $("ceReportRows").innerHTML=rows.map(r=>`<div class="ce-report-row"><div><strong>${esc(r.student_name)}</strong><small>${esc(r.student_code)} · ${esc(r.course)}</small></div><div class="ce-report-license">${esc(r.license)}</div><div><strong>${r.submitted_at?`${r.score}/${r.rules.count}`:"—"}</strong><small>${r.submitted_at?date(r.submitted_at):""}</small></div><div>${pill(r.status)}</div></div>`).join("")||'<div class="ce-empty">Chưa có học viên.</div>';
+     $("ceReportRows").innerHTML=rows.map(r=>`<div class="ce-report-row"><div><strong>${esc(r.student_name)}</strong><small>${esc(r.student_code)} · ${esc(r.course)}</small></div><div class="ce-report-license">${esc(r.license)}</div><div><strong>${r.submitted_at?`${r.score}/${r.rules.count}`:"—"}</strong><small>${r.submitted_at?date(r.submitted_at):""}</small></div><div>${pill(r.status)}</div><div class="ce-report-print">${r.submitted_at&&printRecord?`<button type="button" class="ce-print-button" data-print-round="${esc(id)}" data-print-student="${esc(r.student_id)}">In biên bản</button>`:""}</div></div>`).join("")||'<div class="ce-empty">Chưa có học viên.</div>';
      if(!$("ceReport").open)$("ceReport").showModal();
    }catch(e){error(e.message||"Không tải được kết quả.");}
  }
@@ -127,6 +128,14 @@ export function mountCourseExam({call, role, demo=false, getQuestionBank=async()
  $("ceAll").onchange=e=>{for(const s of filteredStudents().filter(s=>s.eligible))e.target.checked?selected.add(s.id):selected.delete(s.id);renderStudents();};
  $("ceClear").onclick=()=>{selected.clear();renderStudents();};$("ceRoundFilter").onchange=renderAdminRounds;
  $("ceRounds").onclick=e=>{const b=e.target.closest("[data-report]");if(b)void report(b.dataset.report);};
+ $("ceReportRows").onclick=async e=>{
+   const button=e.target.closest("[data-print-round][data-print-student]");
+   if(!button||role!=="admin"||!printRecord)return;
+   button.disabled=true;button.textContent="Đang tải…";$("ceReportMessage").textContent="";
+   try{await openCourseExamPrint(()=>printRecord(button.dataset.printRound,button.dataset.printStudent));}
+   catch(error){$("ceReportMessage").textContent=error?.message||"Không thể mở biên bản.";}
+   finally{button.disabled=false;button.textContent="In biên bản";}
+ };
  $("ceCloseReport").onclick=()=>$("ceReport").close();
  $("ceCreate").onsubmit=async e=>{
    e.preventDefault();error("");const b=$("ceCreateBtn");

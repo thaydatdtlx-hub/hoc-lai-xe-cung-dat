@@ -3,3 +3,13 @@
 @media(max-width:500px){.ce-top{padding:12px 10px;gap:7px}.ce-brand{font-size:11px}.ce-brand img{width:40px;height:32px}.ce-top .ce-back{font-size:11px}.ce-main{padding:18px 10px 35px}.ce-heading{align-items:flex-start;gap:8px}.ce-heading h1{font-size:25px}.ce-heading p:not(.ce-kicker){font-size:13px}.ce-heading button{padding:7px!important;min-height:40px;white-space:nowrap;font-size:12px}.ce-panel{padding:15px;border-radius:14px}.ce-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.ce-metrics article{padding:12px}.ce-metrics strong{font-size:24px}.ce-time-grid{grid-template-columns:1fr}.ce-filter{grid-template-columns:1fr 1fr}.ce-filter input{grid-column:1/-1}.ce-create-footer{align-items:stretch;flex-direction:column}.ce-create-footer .ce-primary{width:100%}.ce-round-top{flex-wrap:wrap}.ce-section-head{flex-wrap:wrap}.ce-report{padding:14px}.ce-report-row{font-size:12px;gap:5px}.ce-report-row .ce-pill{padding:3px 6px;font-size:10px}.ce-palette>div{grid-template-columns:repeat(7,minmax(0,1fr))}.ce-exam-head{padding:12px;gap:8px}.ce-clock{font-size:21px;min-width:89px;padding:8px}.ce-nav button{font-size:13px!important}.ce-question h2{font-size:19px}}
 
 .ce-page .ce-option:disabled{opacity:1;cursor:default}
+
+/* Printing is available only on submitted results; keep actions readable on phones. */
+.ce-report-row{grid-template-columns:minmax(0,1.6fr) .45fr .75fr .7fr auto}
+.ce-report-print{display:flex;justify-content:flex-end}
+.ce-report-print:empty{display:none}
+.ce-print-button{min-height:40px;padding:8px 11px;border:1px solid #1b69b8;border-radius:9px;background:#eaf4ff;color:#175d9e;font:inherit;font-size:12px;font-weight:750;cursor:pointer;white-space:nowrap}
+.ce-print-button:disabled{opacity:.6;cursor:wait}
+.ce-report-message{font-size:13px;color:#aa2835;background:#fff4f4;padding:10px 12px;border-radius:9px;margin:8px 0}
+.ce-report-message:empty{display:none}
+@media(max-width:800px){.ce-report-row{grid-template-columns:minmax(0,1fr) .62fr .76fr;gap:7px}.ce-report-row .ce-report-license{display:none}.ce-report-print{grid-column:1/-1;justify-content:flex-end}.ce-print-button{width:100%;min-height:42px}}

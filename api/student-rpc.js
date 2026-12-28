@@ -13,7 +13,7 @@ const ALLOWED=new Set([
   "app_list_deleted_students","app_list_audit_logs","app_list_student_payments","app_list_attendance_records","app_admin_list_theory_progress",
   "app_list_training_hour_targets","app_student_portal","app_student_me","app_student_update_profile","app_student_logout","app_logout",
   "app_student_list_attendance","app_student_list_payments","app_list_training_sessions","app_list_training_requests","app_list_training_slots",
-  "app_list_exam_schedule_attempts","app_list_exam_profile_statuses","app_save_exam_schedule_attempt","app_save_exam_results_batch","app_course_exam",
+  "app_list_exam_schedule_attempts","app_list_exam_profile_statuses","app_save_exam_schedule_attempt","app_save_exam_results_batch","app_course_exam","app_course_exam_print_record",
   "app_list_notifications","app_mark_notifications_read","app_notice_v5","app_student_get_theory_progress",
   "app_student_save_exam_attempt_v2","app_public_theory_save_exam_attempt_v2",
   "app_save_push_subscription","app_disable_push_subscription","app_create_push_test_notification","app_get_push_subscription_status","app_get_push_test_status",

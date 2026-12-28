@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {validatePrintRecord,renderCourseExamPrintDocument,answerMark} from "../course-exam-print.js";
+const config={A1:{count:25,pass:21},A:{count:25,pass:23},B:{count:30,pass:27},C1:{count:35,pass:32}};
+const fixture=(license,changes={})=>{
+  const {count,pass}=config[license];
+  const questions=Array.from({length:count},(_,i)=>({position:i+1,question_id:100+i,selected:2,correct:2,options:4,critical:i===0}));
+  questions[1].selected=3;questions[2].selected=null;
+  return {license,rules:{count,pass},round_id:"sample",student_id:"sample",student_name:"Học viên mẫu",student_code:"HV-MAU",course:"K-MAU",title:"Đợt minh họa",date_of_birth:"2000-01-02",started_at:"2026-12-28T06:00:00Z",submitted_at:"2026-12-28T06:16:20Z",attempt_no:1,score:count-2,passed:count-2>=pass,critical_correct:true,questions,...changes};
+};
+for(const license of Object.keys(config)){
+  const data=fixture(license),html=renderCourseExamPrintDocument(data);
+  assert.deepEqual(validatePrintRecord(data),data);
+  assert.equal((html.match(/<table class="answer-grid"/g)||[]).length,Math.ceil(config[license].count/15));
+  assert.match(html,/BIÊN BẢN KIỂM TRA LÝ THUYẾT/);
+  assert.match(html,/@page\{size:A4 portrait/);
+  assert.match(html,/không phải biên bản sát hạch chính thức/);
+  assert.match(html,/28\/12\/2026 13:00:00/);
+  assert.match(html,/02\/01\/2000/);
+  assert.match(html,/Bỏ trống 1/);
+  assert.equal(answerMark(data.questions[0],2),"X");assert.equal(answerMark(data.questions[1],3),"S");assert.equal(answerMark(data.questions[1],2),"Đ");assert.equal(answerMark(data.questions[2],2),"Đ");
+}
+const failed=fixture("B");failed.questions[0].selected=3;failed.score--;failed.critical_correct=false;failed.passed=false;
+assert.equal(validatePrintRecord(failed).passed,false);
+assert.match(renderCourseExamPrintDocument(failed),/Không đạt <span class="checkbox" aria-label="Có">X/);
+assert.throws(()=>validatePrintRecord(fixture("B",{submitted_at:null})),/chưa đủ dữ liệu/);
+assert.throws(()=>validatePrintRecord(fixture("B",{score:0})),/chưa khớp/);
+assert.throws(()=>validatePrintRecord(fixture("B",{questions:fixture("B").questions.slice(1)})),/chưa đủ dữ liệu/);
+const hostile=renderCourseExamPrintDocument(fixture("B",{student_name:'<script>alert(1)</script>',photo_data:'https://evil.example/pic.png'}));
+assert.ok(!hostile.includes("<script>"));assert.ok(!hostile.includes("https://evil.example"));assert.match(hostile,/&lt;SCRIPT&gt;/);
+const src=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+assert.match(src("course-exam.js"),/r\.submitted_at&&printRecord/);
+assert.match(src("course-exam.js"),/role!=="admin"\|\|!printRecord/);
+assert.match(src("course-exam-entry.js"),/app_course_exam_print_record/);
+assert.match(src("api/student-rpc.js"),/"app_course_exam_print_record"/);
+const sql=src("supabase/migrations/20261228083758_course_exam_print_record.sql");
+assert.match(sql,/perform public\.app_require_admin\(p_token\);\s*return course_exam\.read_print_record/);
+assert.match(sql,/submitted_at is not null/);
+assert.match(sql,/with ordinality/i);
+assert.match(sql,/revoke all on function course_exam\.read_print_record\(uuid,uuid\) from public,anon,authenticated/);
+console.log("Course exam print: validated A1/A/B/C1, exact order, X/S/Đ, missing answers, critical failure, admin guard and print-only submitted records.");
