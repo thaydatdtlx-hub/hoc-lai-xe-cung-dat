@@ -525,8 +525,8 @@ function studentPayload(student,notes){
     name:student.name||"",date_of_birth:student.date_of_birth||null,cccd:student.cccd||"",phone:student.phone||"",
     license_class:student.license_class||"B số tự động",course:student.course||"",profile_status:student.profile_status||"Đã ghi nhận",
     online_status:student.online_status||"Chưa hoàn thành",cabin_status:student.cabin_status||"Chưa hoàn thành",
-    dat_status:student.dat_status||"Chưa thực hiện",graduation_status:student.graduation_status||"Chưa hoàn thành",
-    exam_status:student.exam_status||"Chưa thi sát hạch",tuition_total:Number(student.tuition_total||0),paid:Number(student.paid||0),
+    dat_status:student.dat_status||"Chưa thực hiện",
+    tuition_total:Number(student.tuition_total||0),paid:Number(student.paid||0),
     address:student.address||"",notes,photo_data:student.photo_data||""
   };
 }
@@ -820,6 +820,27 @@ $("deleteAllScheduleBtn").onclick=async()=>{
   finally{$("deleteAllScheduleBtn").disabled=false;busy(false)}
 };
 document.querySelectorAll(".dialog-close").forEach(button=>button.onclick=()=>button.closest("dialog").close());
+
+let examSyncBusy=false,examSyncAt=0;
+async function refreshExamSync(force=false){
+  if(!examManager||examSyncBusy||document.querySelector("dialog[open]")||(!force&&Date.now()-examSyncAt<10000))return;
+  examSyncBusy=true;
+  try{
+    if(["admin","user"].includes(me?.role)){
+      const rows=await rpc("app_list_exam_profile_statuses",{p_token:token});
+      const byId=new Map((Array.isArray(rows)?rows:[]).map(row=>[String(row.id),row]));
+      for(const student of students){
+        const status=byId.get(String(student.id));if(!status)continue;
+        student.graduation_status=status.graduation_status;student.exam_status=status.exam_status;
+      }
+    }
+    await examManager.load();
+    examSyncAt=Date.now();renderAll();
+  }catch(error){console.warn("[exam-profile-sync] refresh failed",error?.message)}
+  finally{examSyncBusy=false}
+}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refreshExamSync()});
+window.addEventListener("storage",event=>{if(event.key==="hv_exam_sync")void refreshExamSync(true)});
 
 async function boot(){
   if(!token)return location.replace("/?login=1");

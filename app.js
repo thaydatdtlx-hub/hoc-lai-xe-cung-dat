@@ -887,9 +887,34 @@ $("search").addEventListener("keydown",event=>{
 });
 // Không ẩn khi bấm ra ngoài: học viên vẫn hiện để tra cứu và thao tác.
 $("search").addEventListener("search",()=>renderStudents({searchOnly:true}));
+let examProfileRefreshBusy=false,examProfileRefreshAt=0;
+async function refreshExamProfileStatuses(force=false){
+  if(!me||!["admin","user"].includes(me.role)||!students.length||examProfileRefreshBusy||
+     (!force&&Date.now()-examProfileRefreshAt<10000))return;
+  examProfileRefreshBusy=true;
+  try{
+    const rows=await rpc("app_list_exam_profile_statuses",{p_token:token});
+    if(!Array.isArray(rows))return;
+    const byId=new Map(rows.map(row=>[String(row.id),row]));
+    let changed=false;
+    for(const student of students){
+      const status=byId.get(String(student.id));if(!status)continue;
+      for(const key of ["graduation_status","exam_status"])if(typeof status[key]==="string"&&student[key]!==status[key]){
+        student[key]=status[key];changed=true
+      }
+    }
+    examProfileRefreshAt=Date.now();
+    if(changed)safeRender("exam-profile-sync",renderStudents);
+  }catch(error){console.warn("[exam-profile-sync] refresh failed",error?.message)}
+  finally{examProfileRefreshBusy=false}
+}
 document.addEventListener("visibilitychange",()=>{
-  if(document.visibilityState==="visible"&&$("search").value.trim())renderStudents({searchOnly:true});
+  if(document.visibilityState==="visible"){
+    if($("search").value.trim())renderStudents({searchOnly:true});
+    void refreshExamProfileStatuses();
+  }
 });
+window.addEventListener("storage",event=>{if(event.key==="hv_exam_sync")void refreshExamProfileStatuses(true)});
 $("studentQuickSearch").addEventListener("click",event=>{
   const button=event.target.closest("[data-quick-student-action]");
   if(!button)return;
@@ -928,6 +953,7 @@ function syncStudentLicenseFields(){
 }
 function showPhoto(value=""){currentPhoto=value||"";$("photoPreview").src=currentPhoto;$("photoPreview").classList.toggle("hidden",!currentPhoto);$("photoPlaceholder").classList.toggle("hidden",Boolean(currentPhoto))}
 async function compressPhoto(file){return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const ratio=img.width/img.height;if(Math.abs(ratio-.75)>.045){URL.revokeObjectURL(url);return reject(new Error("Ảnh không đúng tỷ lệ 3×4. Vui lòng chọn ảnh dọc 3×4 nền trắng."))}const check=document.createElement("canvas"),cw=180,ch=240;check.width=cw;check.height=ch;const cx=check.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,cw,ch);const p=cx.getImageData(0,0,cw,ch).data;let white=0,total=0;for(let y=0;y<ch*.72;y+=3)for(let x=0;x<cw;x+=3)if(y<ch*.18||x<cw*.1||x>cw*.9){const i=(y*cw+x)*4,totalPixel=p[i]+p[i+1]+p[i+2];total++;if(totalPixel>690&&Math.max(p[i],p[i+1],p[i+2])-Math.min(p[i],p[i+1],p[i+2])<32)white++}if(!total||white/total<.58){URL.revokeObjectURL(url);return reject(new Error("Ảnh chưa đạt yêu cầu nền trắng. Vui lòng chọn ảnh thẻ 3×4 có nền trắng rõ ràng."))}const canvas=document.createElement("canvas");canvas.width=450;canvas.height=600;canvas.getContext("2d").drawImage(img,0,0,450,600);URL.revokeObjectURL(url);resolve(canvas.toDataURL("image/jpeg",.82))};img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("Không đọc được file ảnh"))};img.src=url})}
+let examStatusAtFormOpen=null;
 function openStudent(s=null){
   if(startupHydrating)return toast("Đang đồng bộ hồ sơ. Vui lòng chờ giây lát trước khi chỉnh sửa.");
   const schedule=parseScheduleFromNotes(s?.notes||"")||{dates:{}};
@@ -935,6 +961,7 @@ function openStudent(s=null){
   $("name").value=s?.name||"";$("dob").value=s?.date_of_birth||"";$("cccd").value=s?.cccd||"";$("phone").value=s?.phone||"";$("course").value=s?.course||"";$("tuitionTotal").value=s?.tuition_total||"";$("paid").value=s?.paid||"";$("address").value=s?.address||"";$("notes").value=stripScheduleFromNotes(s?.notes||"");$("onlineStart").value=String(schedule.dates?.online_start||"").slice(0,10);$("onlineEnd").value=String(schedule.dates?.online_end||"").slice(0,10);$("photoFile").value="";showPhoto(s?.photo_data||"");
   $("paid").readOnly=paymentsReady;$("paidFieldHint").textContent=paymentsReady?"Được tính tự động từ Sổ thu & Phiếu thu.":"Nhập tổng số tiền đã thu.";
   setSelect("licenseClass",s?.license_class||"B số tự động");setSelect("profileStatus",s?.profile_status||"Đã ghi nhận");setSelect("onlineStatus",s?.online_status||"Chưa hoàn thành");setSelect("cabinStatus",s?.cabin_status||"Chưa hoàn thành");setSelect("datStatus",s?.dat_status||"Chưa thực hiện");setSelect("graduationStatus",s?.graduation_status||"Chưa hoàn thành");setSelect("examStatus",s?.exam_status||"Chưa thi sát hạch");syncStudentLicenseFields();
+  examStatusAtFormOpen=s?{graduation_status:$("graduationStatus").value,exam_status:$("examStatus").value}:null;
   if(me.role==="admin"){$("studentOwner").value=s?.owner_id||$("ownerFilter").value||me.id;$("studentOwner").disabled=Boolean(s)}
   $("studentDialog").showModal();setTimeout(()=>$("name").focus(),50);
 }
@@ -971,6 +998,14 @@ $("studentForm").onsubmit=async e=>{
   schedule.updatedAt=new Date().toISOString();
   const hasSchedule=Object.keys(schedule.dates).length||Object.keys(schedule.locations).length||schedule.note;
   const data={name:$("name").value.trim(),date_of_birth:$("dob").value||null,cccd:$("cccd").value.trim(),phone:$("phone").value.trim(),license_class:$("licenseClass").value,course:$("course").value.trim(),profile_status:$("profileStatus").value,online_status:$("onlineStatus").value,cabin_status:$("cabinStatus").value,dat_status:$("datStatus").value,graduation_status:$("graduationStatus").value,exam_status:$("examStatus").value,tuition_total:Number($("tuitionTotal").value||0),paid:Number($("paid").value||0),address:$("address").value.trim(),notes:embedScheduleInNotes($("notes").value.trim(),hasSchedule?schedule:null),photo_data:currentPhoto};
+  // A profile dialog may have been open while another tab saved an exam.
+  // Only send intentionally changed exam fields; never overwrite a more recent result.
+  if(examStatusAtFormOpen){
+    if(motorcycle||data.graduation_status===examStatusAtFormOpen.graduation_status)delete data.graduation_status;
+    if(data.exam_status===examStatusAtFormOpen.exam_status)delete data.exam_status;
+  }
+  if(examStatusAtFormOpen&&("graduation_status" in data||"exam_status" in data)&&me.role==="admin"&&
+    !confirm("Thay đổi trạng thái thi sẽ cập nhật kết quả của lần thi đã ghi nhận gần nhất (nếu có). Tiếp tục?"))return;
   $("saveStudentBtn").disabled=true;
   const isAdmin=me.role==="admin";
   const staffData={name:data.name,date_of_birth:data.date_of_birth,cccd:data.cccd,phone:data.phone,
@@ -980,7 +1015,7 @@ $("studentForm").onsubmit=async e=>{
     savedId=isAdmin
       ?await rpc("app_save_student",{p_token:token,p_student_id:editingId,p_data:data,p_owner_id:$("studentOwner").value})
       :await rpc("app_staff_save_student",{p_token:token,p_student_id:editingId,p_data:staffData});
-    if(isAdmin)await recordAudit(editingId?"student_updated":"student_created","student",savedId,data.name,{student_code:current?.student_code||"",tuition_total:data.tuition_total,paid:data.paid});$("studentDialog").close();await loadStudents();const saved=students.find(s=>s.id===savedId);if(currentPhoto&&(!saved||!saved.photo_data)){alert("Thông tin đã lưu nhưng ảnh chưa được cơ sở dữ liệu ghi nhận. Hãy chạy file CAP-NHAT-ANH-3X4.sql trong Supabase rồi tải ảnh lại.")}else toast("Đã lưu thông tin học viên")}
+    if(isAdmin)await recordAudit(editingId?"student_updated":"student_created","student",savedId,data.name,{student_code:current?.student_code||"",tuition_total:data.tuition_total,paid:data.paid});$("studentDialog").close();if("graduation_status" in data||"exam_status" in data){try{localStorage.setItem("hv_exam_sync",String(Date.now()))}catch{}}await loadStudents();const saved=students.find(s=>s.id===savedId);if(currentPhoto&&(!saved||!saved.photo_data)){alert("Thông tin đã lưu nhưng ảnh chưa được cơ sở dữ liệu ghi nhận. Hãy chạy file CAP-NHAT-ANH-3X4.sql trong Supabase rồi tải ảnh lại.")}else toast("Đã lưu thông tin học viên")}
   catch(err){$("studentError").textContent=errText(err)}finally{$("saveStudentBtn").disabled=false}
 };
 

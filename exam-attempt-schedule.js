@@ -11,6 +11,16 @@ const fmt=value=>{const d=new Date(value);return Number.isNaN(d.valueOf())?"Chư
 const localDate=value=>{const date=new Date(value);if(Number.isNaN(date.valueOf()))return "";return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16)};
 const normalizeArray=value=>Array.isArray(value)?value:[];
 const typeLabel=type=>type==="graduation"?"Thi tốt nghiệp":"Thi sát hạch";
+const profileField=type=>type==="graduation"?"graduation_status":"exam_status";
+function profileResult(value){
+  const v=String(value||"").trim();
+  if(["Đã đậu","Đã nhận bằng lái","Đã hoàn thành","Đã đạt"].includes(v))return "passed";
+  if(v.startsWith("Thi rớt")||["Rớt","Không đạt"].includes(v))return "failed";
+  if(v==="Vắng thi")return "absent";
+  if(v==="Đã hủy")return "cancelled";
+  if(["Chưa thi sát hạch","Chưa hoàn thành"].includes(v))return "scheduled";
+  return null;
+}
 
 export async function fetchExamAttempts(token,studentId=null){
   const data=await studentRpc("app_list_exam_schedule_attempts",{p_token:token,p_student_id:studentId},{proxyTimeoutMs:6500,directTimeoutMs:4500});
@@ -27,7 +37,7 @@ export function examAttemptEvents(records,students){
       location:record.location||"",note:record.note||"",
       source:"exam_attempt",attempt:record,
       attemptNo:Number(record.attempt_no)||1,
-      statusText:RESULT_LABELS[record.result]||"Chưa thi"}];
+      statusText:record.result_unverified?"Chưa xác minh":RESULT_LABELS[record.result]||"Chưa thi"}];
   });
 }
 
@@ -56,7 +66,7 @@ export function createExamScheduleManager({me,students,token,onReload}){
         <div class="exam-failed-parts exam-wide" id="examFailedPartsBox" hidden><strong>Phần thi chưa đạt</strong><div id="examFailedParts"></div></div>
         <label class="exam-wide">Ghi chú<textarea id="examAttemptNote" rows="2" maxlength="1000" placeholder="Giấy tờ cần mang theo, thời gian tập trung…"></textarea></label>
       </div>
-      <section class="exam-history"><strong>Lịch sử thi của học viên</strong><div id="examAttemptHistory"></div></section>
+      <section class="exam-history"><strong>Lịch sử thi của học viên</strong><p id="examProfileStatus" class="exam-student-hint" aria-live="polite"></p><div id="examAttemptHistory"></div></section>
       <p id="examAttemptError" class="form-error" role="alert"></p></div>
       <div class="dialog-actions"><button type="button" class="dialog-close">Hủy</button><button id="examAttemptSave" type="submit" class="primary">Lưu lịch thi</button></div>
     </form>`;
@@ -100,8 +110,11 @@ export function createExamScheduleManager({me,students,token,onReload}){
     $("examAttemptNumber").textContent="Lần "+no;
     $("examAttemptTip").textContent=currentRecord?"Chỉnh sửa lần thi đã lưu.":"Lịch thi mới không ghi đè lịch sử.";
     const box=$("examAttemptHistory");
-    box.innerHTML=entries.length?entries.map(r=>`<div class="exam-history-row"><span><b>Lần ${Number(r.attempt_no)} · ${esc(fmt(r.starts_at))}</b><small>${esc(r.location||"Chưa nhập địa điểm")} · ${esc(RESULT_LABELS[r.result]||"Chưa thi")}</small></span>${r.source==="saved"&&manager?`<button type="button" data-exam-id="${esc(r.id)}">Sửa</button>`:""}</div>`).join(""):'<p>Chưa có kỳ thi nào được ghi nhận.</p>';
     const student=eligibleStudents().find(s=>String(s.id)===id);
+    const latest=entries.at(-1),status=student?.[profileField(type)]|| (type==="exam"?"Chưa thi sát hạch":"Chưa hoàn thành");
+    const mismatch=latest?.source==="saved"&&profileResult(status)&&profileResult(status)!==latest.result;
+    $("examProfileStatus").textContent="Trạng thái hồ sơ: "+status+(mismatch?" · Cần đối chiếu với lần thi gần nhất.":entries.length?"":" · Chưa có ngày giờ thi được lưu.");
+    box.innerHTML=entries.length?entries.map(r=>`<div class="exam-history-row"><span><b>Lần ${Number(r.attempt_no)} · ${esc(fmt(r.starts_at))}</b><small>${esc(r.location||"Chưa nhập địa điểm")} · ${esc(r.result_unverified?"Chưa xác minh":RESULT_LABELS[r.result]||"Chưa thi")}</small></span>${["saved","legacy"].includes(r.source)&&manager?`<button type="button" data-exam-id="${esc(r.id)}">Sửa</button>`:""}</div>`).join(""):'<p>Chưa có kỳ thi nào được ghi nhận.</p>';
     const options=isMotorcycleLicense(student?.license_class)?["theory","yard"]:type==="graduation"?[]:["theory","simulation","yard","road"];
     $("examFailedParts").innerHTML=options.map(part=>`<label><input type="checkbox" value="${part}"> ${PART_LABELS[part]}</label>`).join("");
     $("examFailedPartsBox").hidden=$("examAttemptResult").value!=="failed"||type!=="exam";
@@ -132,7 +145,15 @@ export function createExamScheduleManager({me,students,token,onReload}){
     if(!host.open)host.showModal();
   }
   async function load(){
-    try{records=await fetchExamAttempts(token,null);available=true;return records}
+    try{
+      records=await fetchExamAttempts(token,null);
+      const studentMap=new Map(students.map(s=>[String(s.id),s]));
+      for(const record of records){
+        const student=studentMap.get(String(record.student_id));
+        if(student&&typeof record.profile_result==="string")student[profileField(record.exam_type)]=record.profile_result;
+      }
+      available=true;return records
+    }
     catch(error){available=false;console.warn("[exam-attempt] API chưa sẵn sàng",error);if($("openExamAttemptBtn"))$("openExamAttemptBtn").title="Cần cập nhật cơ sở dữ liệu lịch thi";return []}
   }
   function refresh(){return records}
@@ -151,7 +172,7 @@ export function createExamScheduleManager({me,students,token,onReload}){
   $("examAttemptHistory").onclick=event=>{
     const id=event.target.closest("[data-exam-id]")?.dataset.examId;
     if(!id)return;
-    const record=records.find(item=>String(item.id)===String(id)&&item.source==="saved");
+    const record=records.find(item=>String(item.id)===String(id)&&["saved","legacy"].includes(item.source));
     if(record)open(record);
   };
   host.querySelectorAll(".dialog-close").forEach(button=>button.onclick=()=>host.close());
@@ -162,6 +183,14 @@ export function createExamScheduleManager({me,students,token,onReload}){
     const siblings=getRecords(studentId,type);
     if(!currentRecord&&siblings.some(r=>r.result==="passed")){
       $("examAttemptError").textContent="Học viên đã đậu kỳ thi này. Không thể lập kỳ thi tiếp theo.";return;
+    }
+    const student=eligibleStudents().find(s=>String(s.id)===studentId);
+    const status=student?.[profileField(type)],latest=siblings.at(-1);
+    if(!currentRecord&&profileResult(status)==="passed"&&!(attemptNo===1&&$("examAttemptResult").value==="passed")){
+      $("examAttemptError").textContent="Hồ sơ đã ghi nhận đạt kỳ thi này. Chỉ lưu bổ sung lần thi đã đạt hoặc sửa lịch đã có.";return;
+    }
+    if(currentRecord&&latest?.id===currentRecord.id&&profileResult(status)&&profileResult(status)!==currentRecord.result){
+      if(!confirm("Kết quả lần thi gần nhất hiện khác trạng thái hồ sơ. Lưu theo kết quả đã chọn và đồng bộ hồ sơ?"))return;
     }
     const fields={p_token:token,p_student_id:studentId,p_exam_type:type,p_attempt_no:attemptNo,
       p_starts_at:new Date($("examAttemptStartsAt").value).toISOString(),
@@ -174,13 +203,14 @@ export function createExamScheduleManager({me,students,token,onReload}){
       await load();
       host.close();
       onReload?.(records);
+      try{localStorage.setItem("hv_exam_sync",String(Date.now()))}catch{}
       const toast=$("toast");
       if(toast){toast.textContent="Đã lưu lịch thi lần "+attemptNo+" và cập nhật cho học viên";toast.classList.add("show");setTimeout(()=>toast.classList.remove("show"),3500)}
     }catch(error){$("examAttemptError").textContent=error?.message||"Không thể lưu kỳ thi."}
     finally{busy=false;$("examAttemptSave").disabled=false}
   };
   return {load,refresh,events:()=>examAttemptEvents(records,students),openById(id){
-    const item=records.find(r=>String(r.id)===String(id)&&r.source==="saved");
+    const item=records.find(r=>String(r.id)===String(id)&&["saved","legacy"].includes(r.source));
     if(item&&manager)open(item);
   },openStudent:(studentId,type)=>open(null,studentId,type),getRecords:refresh,isAvailable:()=>available};
 }
