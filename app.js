@@ -676,7 +676,6 @@ function renderEarlyWarnings(){
   earlyWarnings=buildEarlyWarnings({students,attendanceRecords,theoryProgress});
   const summary=earlyWarningSummary(earlyWarnings);
   $("warningTotal").textContent=summary.total;$("warningCritical").textContent=summary.critical;$("warningHigh").textContent=summary.high;$("warningStudents").textContent=summary.students;
-  $("earlyWarningPreview").innerHTML=earlyWarnings.slice(0,3).map(warningCard).join("");
   $("earlyWarningEmpty").classList.toggle("hidden",earlyWarnings.length>0);$("warningViewAll").classList.toggle("hidden",earlyWarnings.length===0);
   $("warningDataNotice").classList.toggle("hidden",attendanceReady&&theoryProgressReady);
 }
@@ -697,7 +696,6 @@ async function handleWarningAction(event){
   if(item.action==="profile")return openStudent(student);
   if(item.action==="schedule")location.href="/lich-dao-tao.html";
 }
-$("earlyWarningPreview").onclick=handleWarningAction;
 $("warningViewAll").onclick=()=>{warningFilter="all";$("warningDialogSearch").value="";renderWarningDialog();$("warningDialog").showModal()};
 $("warningDialogList").onclick=handleWarningAction;$("warningDialogSearch").oninput=renderWarningDialog;
 document.querySelectorAll("[data-warning-filter]").forEach(button=>button.onclick=()=>{warningFilter=button.dataset.warningFilter;renderWarningDialog()});
