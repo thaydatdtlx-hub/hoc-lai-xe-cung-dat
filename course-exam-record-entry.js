@@ -5,23 +5,53 @@ const status=$("recordStatus"),view=$("recordView"),print=$("recordPrint"),downl
 const params=new URLSearchParams(location.hash.slice(1));
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const round=params.get("round")||"",student=params.get("student")||"";
-let pdfUrl="",pdfFile=null;
+let pdfUrl="",pngUrl="",pdfFile=null,pngFile=null;
+const pngDownload=$("recordPng"),sharePdf=$("recordShare"),sharePng=$("recordSharePng");
 print.onclick=()=>window.print();
-// The file link is prepared in advance, so the actual tap remains user-initiated on iOS.
+function canShareFile(file){
+  try{return typeof navigator.share==="function"&&navigator.canShare?.({files:[file]})===true;}catch{return false;}
+}
+function enableDownload(link,blob,filename){
+  const url=URL.createObjectURL(blob);
+  link.href=url;link.download=filename;link.removeAttribute("aria-disabled");return url;
+}
+function shareFile(file,format){
+  if(!file||!canShareFile(file)){
+    status.hidden=false;status.textContent="Thiết bị không hỗ trợ chia sẻ trực tiếp. Hãy tải "+format+" rồi chia sẻ từ máy.";
+    return;
+  }
+  // Do not generate files or await anything before the native share call: iOS requires a user tap.
+  try{
+    navigator.share({files:[file]}).catch(e=>{if(e?.name!=="AbortError"){status.hidden=false;status.textContent="Chưa chia sẻ được "+format+". Hãy tải tệp rồi chia sẻ từ máy.";}})
+  }catch{status.hidden=false;status.textContent="Chưa chia sẻ được "+format+". Hãy tải tệp rồi chia sẻ từ máy.";}
+}
+sharePdf.onclick=()=>shareFile(pdfFile,"PDF");
+sharePng.onclick=()=>shareFile(pngFile,"ảnh PNG");
+// Prepare both files locally before enabling the export buttons. Never upload learner reports.
 async function show(record){
   const svg=renderCourseExamPrintSvg(record);
   view.innerHTML=svg;view.hidden=false;print.disabled=false;
-  $("recordHint").hidden=false;status.textContent="Đang chuẩn bị tệp PDF A4…";
+  $("recordHint").hidden=false;status.textContent="Đang chuẩn bị PDF A4 và ảnh PNG…";
+  const filename="Bien-ban-kiem-tra-"+String(record.student_code||"hoc-vien").replace(/[^a-zA-Z0-9_\-]/g,"_");
+  const errors=[];let canvas;
   try{
-    const pdf=await makeCourseExamPdf(svg);
-    pdfUrl=URL.createObjectURL(pdf);
-    download.href=pdfUrl;download.download="Bien-ban-kiem-tra-"+String(record.student_code||"hoc-vien").replace(/[^a-zA-Z0-9_\-]/g,"_")+".pdf";
-    download.removeAttribute("aria-disabled");status.hidden=true;
-    try{pdfFile=new File([pdf],download.download,{type:"application/pdf"});if(navigator.canShare?.({files:[pdfFile]}))$("recordShare").hidden=false;}catch{}
-  }catch(e){status.textContent="Chưa tạo được PDF trên thiết bị này. Thầy có thể dùng nút In biên bản. "+(e?.message||"");}
+    canvas=await renderCourseExamCanvas(svg);
+    try{
+      const pdf=await makeCourseExamPdf(canvas);
+      pdfUrl=enableDownload(download,pdf,filename+".pdf");
+      try{pdfFile=new File([pdf],filename+".pdf",{type:"application/pdf"});sharePdf.hidden=!canShareFile(pdfFile);}catch{}
+    }catch{errors.push("PDF");}
+    try{
+      const png=await makeCourseExamPng(canvas);
+      pngUrl=enableDownload(pngDownload,png,filename+".png");
+      try{pngFile=new File([png],filename+".png",{type:"image/png"});sharePng.hidden=!canShareFile(pngFile);}catch{}
+    }catch{errors.push("PNG");}
+  }catch{errors.push("PDF và PNG");}
+  finally{if(canvas){canvas.width=1;canvas.height=1;}}
+  if(errors.length)status.textContent="Chưa tạo được "+errors.join(", ")+" trên thiết bị này. Thầy vẫn có thể dùng chức năng in hoặc tải tệp đã tạo.";
+  else status.hidden=true;
 }
-$("recordShare").onclick=()=>{if(pdfFile&&navigator.share)navigator.share({files:[pdfFile]}).catch(e=>{if(e?.name!=="AbortError"){status.hidden=false;status.textContent="Chưa chia sẻ được PDF. Hãy chọn Tải PDF A4.";}});};
-window.addEventListener("pagehide",event=>{if(!event.persisted&&pdfUrl)URL.revokeObjectURL(pdfUrl);});
+window.addEventListener("pagehide",event=>{if(!event.persisted){if(pdfUrl)URL.revokeObjectURL(pdfUrl);if(pngUrl)URL.revokeObjectURL(pngUrl);}});
 $("recordBack").onclick=e=>{try{const url=new URL(document.referrer);if(url.origin===location.origin&&url.pathname==="/dot-kiem-tra.html"){e.preventDefault();history.back();}}catch{}};
 async function run(){
   try{

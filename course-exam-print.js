@@ -137,15 +137,25 @@ export function jpegToA4Pdf(jpeg,width,height){
   add("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
   const bytes=new Uint8Array(length);let at=0;for(const b of chunks){bytes.set(b,at);at+=b.length;}return bytes;
 }
-export async function makeCourseExamPdf(svg){
+export async function renderCourseExamCanvas(svg){
   const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml;charset=utf-8"}));
   try{
     const img=new Image();
     await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error("Không thể tạo ảnh biên bản."));img.src=url;});
     const canvas=document.createElement("canvas");canvas.width=2480;canvas.height=3508;
-    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Thiết bị chưa hỗ trợ tạo PDF.");
+    const ctx=canvas.getContext("2d");if(!ctx)throw Error("Thiết bị chưa hỗ trợ xuất biên bản.");
     ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
-    const jpeg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Không thể tạo PDF.")),"image/jpeg",.98));
-    return new Blob([jpegToA4Pdf(new Uint8Array(await jpeg.arrayBuffer()),canvas.width,canvas.height)],{type:"application/pdf"});
+    return canvas;
   } finally{URL.revokeObjectURL(url);}
+}
+
+function canvasBlob(canvas,type,quality){
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?.size&&blob.type===type?resolve(blob):reject(Error("Không thể tạo tệp "+type.split("/").pop().toUpperCase()+".")),type,quality));
+}
+export async function makeCourseExamPdf(canvas){
+  const jpeg=await canvasBlob(canvas,"image/jpeg",.98);
+  return new Blob([jpegToA4Pdf(new Uint8Array(await jpeg.arrayBuffer()),canvas.width,canvas.height)],{type:"application/pdf"});
+}
+export function makeCourseExamPng(canvas){
+  return canvasBlob(canvas,"image/png");
 }
