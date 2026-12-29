@@ -34,7 +34,7 @@ revoke all on function course_exam.student_stats_v1(uuid,timestamptz) from publi
 -- Website uses opaque session tokens. Only an actual administrator may access cross-student results.
 create or replace function public.app_course_exam_student_stats_v1(p_token text,p_action text,p_data jsonb default '{}'::jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare v_now timestamptz:=statement_timestamp();v_student uuid;v_offset integer:=0;v_search text;v_course text;v_license text;v_result jsonb;v_summary jsonb;
+declare v_now timestamptz:=statement_timestamp();v_student uuid;v_offset integer:=0;v_search text;v_course text;v_license text;v_attendance text;v_result jsonb;v_summary jsonb;
 begin
  perform public.app_require_admin(p_token);
  if coalesce(p_data->>'offset','')~'^[0-9]{1,7}$' then
@@ -43,12 +43,14 @@ begin
  if p_action='list' then
    v_search:=course_exam.search_key_v1(left(btrim(coalesce(p_data->>'search','')),100));
    v_course:=left(coalesce(p_data->>'course',''),200);v_license:=left(coalesce(p_data->>'license',''),10);
+   v_attendance:=coalesce(p_data->>'attendance','');
    with all_stats as materialized (select * from course_exam.student_stats_v1(null,v_now)),
    filtered as materialized (
      select * from all_stats s where
        (v_search='' or position(v_search in course_exam.search_key_v1(s.student_name||' '||s.student_code))>0)
        and (v_course='' or s.course=v_course)
        and (v_license='' or s.license=v_license)
+       and (v_attendance='' or (v_attendance='absent' and s.absent>0) or (v_attendance='not_absent' and s.absent=0))
    ), page as (
      select * from filtered order by student_name,student_code,student_id offset v_offset limit 20
    )
@@ -64,12 +66,16 @@ begin
    v_student:=(p_data->>'student_id')::uuid;
    select to_jsonb(s) into v_summary from course_exam.student_stats_v1(v_student,v_now) s;
    if v_summary is null then raise exception 'Học viên chưa có bài kiểm tra được giao.';end if;
-   select jsonb_build_object('summary',v_summary,'total',(v_summary->>'assigned')::bigint,
+   v_attendance:=coalesce(p_data->>'status','');
+   if v_attendance not in ('','absent') then raise exception 'Bộ lọc lịch sử không hợp lệ.';end if;
+   select jsonb_build_object('summary',v_summary,'total',(v_summary->>(case when v_attendance='absent' then 'absent' else 'assigned' end))::bigint,
      'rows',coalesce(jsonb_agg(row order by opens_at desc,id desc),'[]'::jsonb))
    into v_result from (
      select course_exam.assignment_json(a,r,v_now) as row,r.opens_at,r.id
      from course_exam.assignments a join course_exam.rounds r on r.id=a.round_id
-     where a.student_id=v_student order by r.opens_at desc,r.id desc offset v_offset limit 20
+     where a.student_id=v_student
+       and (v_attendance='' or (a.submitted_at is null and a.started_at is null and v_now>=r.closes_at))
+     order by r.opens_at desc,r.id desc offset v_offset limit 20
    ) p;
    return v_result;
  else raise exception 'Thao tác thống kê không hợp lệ.';

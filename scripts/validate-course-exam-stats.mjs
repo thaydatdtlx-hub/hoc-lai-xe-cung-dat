@@ -18,7 +18,7 @@ const sql=readFileSync(new URL("../CAP-NHAT-THONG-KE-KIEM-TRA-THEO-HOC-VIEN.sql"
 assert.ok(sql.indexOf("perform public.app_require_admin(p_token)")<sql.indexOf("if p_action='list'"),"Server authentication before any reporting query");
 assert.match(sql,/security definer set search_path='' as/);
 assert.match(sql,/group by a.student_id/);
-assert.match(sql,/where a.student_id=v_student order by r.opens_at desc,r.id desc offset v_offset limit 20/);
+assert.match(sql,/where a.student_id=v_student[\s\S]*?order by r.opens_at desc,r.id desc offset v_offset limit 20/);
 assert.match(sql,/select \* from filtered order by student_name,student_code,student_id offset v_offset limit 20/);
 assert.match(sql,/revoke all on function course_exam.student_stats_v1\(uuid,timestamptz\) from public,anon,authenticated/);
 assert.doesNotMatch(sql,/\b(?:insert\s+into|update\s+course_exam|delete\s+from|truncate\s+table)\b/i);
@@ -30,3 +30,13 @@ assert.match(js,/rows.some\(x=>x.student_id!==studentHistoryId\)/);
 assert.match(js,/studentStats\("list"/);
 assert.match(js,/studentStats\("history"/);
 console.log("PASS: Per-student reporting uses an admin-guarded read-only RPC, pagination, history matching and no raw answer data.");
+
+assert.match(sql,/v_attendance='absent' and s.absent>0/);
+assert.match(sql,/v_attendance='not_absent' and s.absent=0/);
+assert.match(sql,/a.submitted_at is null and a.started_at is null and v_now>=r.closes_at/);
+assert.match(js,/attendance:\$\("ceByStudentAttendance"\).value/);
+assert.match(js,/status:\$\("ceStudentHistoryFilter"\).value/);
+assert.match(js,/Vắng kiểm tra<\/small><b>\$\{numerical\(r.absent\)\}/);
+assert.match(js,/statCard\("Vắng kiểm tra",s.absent,"absence"/);
+assert.deepEqual(summarizeStudentRounds([{status:"absent",submitted_at:null},{status:"started",submitted_at:null},{status:"scheduled",submitted_at:null}]),{assigned:3,submitted:0,passed:0,failed:0,absent:1,pending:2,average:null,rate:null});
+console.log("PASS: Explicit absence totals and attendance/history filters; pending and submitted failure remain separate.");
