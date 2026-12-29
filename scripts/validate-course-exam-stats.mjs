@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {summarizeStudentRounds,summarizeAdminRounds,filterExamRounds,filterExamRows,examPercent,examPercentLabel} from "../course-exam-stats.js";
+const rounds=[{id:"1",status:"passed",passed:true,submitted_at:"2026-12-01",score:25,rules:{count:25},title:"Lý thuyết"},{id:"2",status:"failed",passed:false,submitted_at:"2026-12-02",score:15,rules:{count:30},title:"Biển báo"},{id:"3",status:"absent",title:"Điểm liệt"},{id:"4",status:"open"},{id:"5",status:"started"},{id:"6",status:"scheduled"}];
+assert.deepEqual(summarizeStudentRounds(rounds),{assigned:6,submitted:2,passed:1,failed:1,absent:1,pending:3,average:75,rate:50});
+assert.equal(summarizeStudentRounds([]).rate,null);
+assert.equal(summarizeStudentRounds([{status:"failed",passed:false,score:0,rules:{count:30},submitted_at:"2026-12-01"}]).average,0);
+assert.deepEqual(summarizeAdminRounds([{total:10,submitted:6,passed:4,failed:2,absent:1},{total:"5",submitted:"3",passed:"2",failed:"1",absent:"2"}]),{rounds:2,assigned:15,submitted:9,passed:6,failed:3,absent:3,pending:3,rate:66.7});
+assert.equal(examPercent(0,0),null);assert.equal(examPercentLabel(null),"—");
+assert.equal(filterExamRounds(rounds,{search:"ly thuyet"}).length,1);assert.equal(filterExamRounds(rounds,{status:"absent"}).length,1);
+const pupils=[{student_name:"Học viên mẫu",student_code:"HV001",course:"K01",license:"B",status:"passed"},{student_name:"Học viên thử",student_code:"HV002",course:"K02",license:"A1",status:"failed"}];
+assert.equal(filterExamRows(pupils,{search:"hoc vien mau",status:"passed",course:"K01",license:"B"}).length,1);
+assert.equal(filterExamRows(pupils,{search:"HV002",status:"passed"}).length,0);
+const js=readFileSync(new URL("../course-exam.js",import.meta.url),"utf8");assert.match(js,/if\(role!=="admin"\|\|!printRecord\)return/);assert.match(js,/validatePrintRecord\(await printRecord\(roundId,studentId\)\)/);assert.match(js,/if\(record.round_id!==roundId\|\|record.student_id!==studentId\)/);
+assert.match(js,/role==="admin"\?"admin_list":"student_list"/);assert.match(js,/r\.submitted_at&&printRecord/);assert.match(js,/if\(role!=="student"\)return/);
+console.log("PASS: Course exam aggregates, absence vs failed, normalized average across licenses, search filters, role guards, exact submitted review record.");

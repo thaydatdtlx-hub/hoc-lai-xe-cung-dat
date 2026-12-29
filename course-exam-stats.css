@@ -1,0 +1,33 @@
+/* Course-exam reporting; responsive, scoped to this page. */
+.ce-stats-tabs{display:flex;gap:8px;margin:0 0 18px;padding:5px;background:#e6eef8;border:1px solid #d9e4f1;border-radius:13px;max-width:470px}
+.ce-page button.ce-stats-tab{flex:1;border:0;background:transparent;color:#526b86;box-shadow:none;white-space:normal;font-size:14px}
+.ce-page button.ce-stats-tab[aria-selected="true"]{background:#fff;color:#1265bc;box-shadow:0 2px 8px #24476915}
+.ce-stat-shell{padding:20px;margin-bottom:16px}
+.ce-stat-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+.ce-stat-header h2{margin:0 0 4px;font-size:21px}.ce-stat-header p{margin:0;font-size:13px;color:var(--ce-muted)}
+.ce-stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.ce-stat-card{background:#f7fafd;border:1px solid #e1e9f2;border-radius:13px;padding:13px 14px;min-width:0;display:grid;gap:4px}
+.ce-stat-card span{font-size:12px;font-weight:700;color:var(--ce-muted)}.ce-stat-card strong{color:#163d66;font-size:clamp(24px,3vw,32px);line-height:1.25;font-variant-numeric:tabular-nums}
+.ce-stat-card.good strong{color:#087a51}.ce-stat-card.bad strong{color:#b83b38}.ce-stat-card.neutral strong{color:#526c87}
+.ce-stat-card small{font-size:11px;color:var(--ce-muted);overflow-wrap:anywhere}
+.ce-stat-breakdown{margin-top:16px;padding:16px;border:1px solid var(--ce-border);border-radius:12px}
+.ce-stat-bar{display:flex;height:12px;border-radius:99px;overflow:hidden;background:#e8eef5}
+.ce-stat-bar i{display:block;min-width:0}.ce-stat-bar .passed,.ce-stat-legend .passed{background:#1a9e72}.ce-stat-bar .failed,.ce-stat-legend .failed{background:#d45454}.ce-stat-bar .pending,.ce-stat-legend .pending{background:#4c91cf}.ce-stat-bar .absent,.ce-stat-legend .absent{background:#9aaab8}.ce-stat-bar .other,.ce-stat-legend .other{background:#6a6d92}
+.ce-stat-legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:11px;font-size:12px;color:var(--ce-muted)}
+.ce-stat-legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.ce-stat-legend i{display:block;width:9px;height:9px;border-radius:3px}.ce-stat-legend b{color:var(--ce-text)}
+.ce-stat-filters{display:grid;grid-template-columns:1.6fr 1fr;gap:9px;margin:16px 0 10px}
+.ce-report-filters{grid-template-columns:1.3fr 1fr .65fr .8fr}
+.ce-stat-detail{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.ce-stat-detail span{font-size:13px;color:var(--ce-muted)}.ce-stat-detail p{margin:0;font-size:13px;color:var(--ce-muted)}
+.ce-round-stat{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:3px}.ce-round-stat>div{padding:8px 9px;background:var(--ce-bg);border-radius:8px;display:grid;gap:2px}.ce-round-stat small{color:var(--ce-muted);font-size:11px}.ce-round-stat b{font-size:16px}.ce-round-stat .good b{color:#087a51}.ce-round-stat .bad b{color:#b83b38}
+.ce-history-score{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ce-history-score strong{font-size:21px}.ce-history-score small{color:var(--ce-muted)}
+.ce-report.ce-result-report{max-width:min(1050px,calc(100vw - 24px))}
+.ce-report-row{grid-template-columns:minmax(0,1.6fr) .42fr .7fr .7fr auto!important}
+.ce-report-print{gap:6px;flex-wrap:wrap}.ce-report-print button{font-size:12px;white-space:nowrap}.ce-report-print .ce-review-button{color:#1265bc;background:#eaf4ff;border-color:#c2d9f2}
+.ce-report-pager{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding-top:12px;font-size:13px;color:var(--ce-muted)}.ce-report-pager button{min-height:38px}
+.ce-review-dialog{max-width:min(900px,calc(100vw - 24px));max-height:90dvh}
+.ce-review-title{display:grid;gap:6px}.ce-review-title h2{margin:0}.ce-review-title p{margin:0;color:var(--ce-muted);font-size:13px}.ce-review-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0}
+.ce-review-summary>article{border:1px solid var(--ce-border);border-radius:10px;padding:10px;display:grid;gap:3px}.ce-review-summary span{font-size:12px;color:var(--ce-muted)}.ce-review-summary strong{font-size:18px}
+.ce-review-list{display:grid;gap:11px;margin-top:10px}.ce-review-question{border:1px solid var(--ce-border);border-radius:12px;padding:13px}.ce-review-question h3{font-size:15px;margin:8px 0;line-height:1.5}.ce-review-qhead{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap}.ce-review-qhead b{font-size:13px;color:var(--ce-muted)}.ce-review-choices{display:grid;gap:6px;margin:10px 0 0}.ce-review-choice{padding:9px 10px;background:var(--ce-bg);border-radius:8px;display:flex;gap:8px;align-items:flex-start;line-height:1.5;font-size:13px}.ce-review-choice>span{font-weight:800;flex:0 0 21px}.ce-review-choice strong{margin-left:auto;flex:none;font-size:11px}.ce-review-choice.is-correct{background:#e2f5eb;color:#08774d}.ce-review-choice.is-wrong{background:#ffebea;color:#a83231}.ce-review-image{background-repeat:no-repeat;max-width:100%;margin:12px auto}.ce-review-meta{font-size:12px;color:var(--ce-muted);margin:7px 0 0}.ce-review-critical{font-size:11px;color:#a9590c;font-weight:800}.ce-review-count{margin:8px 0;color:var(--ce-muted);font-size:13px}
+@media(max-width:800px){.ce-report-filters{grid-template-columns:1fr 1fr}.ce-report-row{grid-template-columns:minmax(0,1fr) .65fr .75fr!important}.ce-report-print{grid-column:1/-1;justify-content:flex-end}.ce-report-print button{width:auto;flex:1}}
+@media(max-width:500px){.ce-stat-shell{padding:13px}.ce-stat-grid,.ce-review-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.ce-stat-card{padding:12px 10px}.ce-stat-card strong{font-size:24px}.ce-stat-header h2{font-size:18px}.ce-stat-header{margin-bottom:12px}.ce-stat-breakdown{padding:12px;margin-top:12px}.ce-stat-legend{gap:7px 14px}.ce-stat-filters{grid-template-columns:1fr 1fr}.ce-stat-filters>input{grid-column:1/-1}.ce-round-stat{grid-template-columns:repeat(3,minmax(0,1fr))}.ce-round-stat>div{padding:7px}.ce-review-question{padding:10px}.ce-review-choice{flex-wrap:wrap}.ce-review-choice strong{margin-left:29px}.ce-review-dialog{padding:12px}.ce-report-pager{justify-content:center;gap:6px}}

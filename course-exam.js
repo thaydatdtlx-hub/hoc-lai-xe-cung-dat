@@ -1,14 +1,16 @@
 import {renderExamResultNotice} from "./exam-result-notice.js";
-import {openCourseExamPrint} from "./course-exam-print.js";
+import {openCourseExamPrint,validatePrintRecord} from "./course-exam-print.js";
+import {summarizeStudentRounds,summarizeAdminRounds,filterExamRows,filterExamRounds,examPercent,examPercentLabel} from "./course-exam-stats.js";
 export function mountCourseExam({call, role, printRecord=null, demo=false, getQuestionBank=async()=>{const r=await fetch("/data/600-cau-hoi-2025.json");if(!r.ok)throw Error("Không tải được ngân hàng câu hỏi.");return r.json();}}){
  const $=id=>document.getElementById(id), esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const statusNames={scheduled:"Chưa mở",open:"Đang mở",closed:"Đã đóng",started:"Đang làm",passed:"Đạt",failed:"Không đạt",absent:"Chưa dự thi"};
  const fmt=new Intl.DateTimeFormat("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short",hourCycle:"h23"});
  const inputFmt=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Ho_Chi_Minh",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
- const date=v=>v?fmt.format(new Date(v)):"—", toLocal=v=>inputFmt.format(new Date(v)).replace(" ","T"), toIso=v=>new Date(v+":00+07:00").toISOString();
+ const date=v=>v&&Number.isFinite(Date.parse(v))?fmt.format(new Date(v)):"—", toLocal=v=>inputFmt.format(new Date(v)).replace(" ","T"), toIso=v=>new Date(v+":00+07:00").toISOString();
  const pill=s=>`<span class="ce-pill ce-status-${esc(s)}">${esc(statusNames[s]||s)}</span>`;
  const metrics=(items)=>items.map(([s,n])=>`<article><span>${esc(s)}</span><strong>${esc(n)}</strong></article>`).join("");
  const normalize=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase();
+ let reportRows=[],reportId="",reportPage=0,reviewRecord=null,reviewBank=null,reviewGeneration=0;const reportPageSize=20;
  let students=[],rounds=[],selected=new Set(),requestId=null,requestSignature="",loading=false,bank=null,active=null,questions=[],index=0,reviewing=false,busy=false,clock=null,serverAt=0,perfAt=0,autoRetryAt=0,focusedRound=false;
  const error=(message)=>{$("ceAlert").textContent=message||"";$("ceAlert").hidden=!message;};
  const show=(id,visible)=>{$(id).hidden=!visible};
@@ -32,17 +34,29 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
    $("ceCourse").innerHTML='<option value="">Tất cả khóa</option>'+[...new Set(students.map(s=>s.course).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"vi")).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
    if([...$("ceCourse").options].some(o=>o.value===old))$("ceCourse").value=old;
  }
+ function statCard(label,value,kind="",detail=""){return `<article class="ce-stat-card ${kind}"><span>${esc(label)}</span><strong>${esc(value)}</strong>${detail?`<small>${esc(detail)}</small>`:""}</article>`;}
+ function statBreakdown(s){
+   const other=Math.max(0,s.submitted-s.passed-s.failed),rows=[["Đạt","passed",s.passed],["Không đạt","failed",s.failed],["Chưa thực hiện / đang làm","pending",s.pending],["Chưa dự thi","absent",s.absent],...(other?[["Chưa xác định","other",other]]:[])];
+   const bar=rows.filter(x=>x[2]>0).map(x=>`<i class="${x[1]}" style="flex:${x[2]}" aria-hidden="true"></i>`).join("");
+   return `<div class="ce-stat-breakdown"><div class="ce-stat-bar" aria-hidden="true">${bar}</div><div class="ce-stat-legend">${rows.map(([label,key,n])=>`<span><i class="${key}"></i>${esc(label)} <b>${n}</b></span>`).join("")}</div></div>`;
+ }
+ function setAdminTab(tab){
+   const stats=tab==="stats";show("ceAdminStatsPanel",stats);show("ceCreate",!stats);$("ceTabStats").setAttribute("aria-selected",String(stats));$("ceTabCreate").setAttribute("aria-selected",String(!stats));
+ }
  function renderAdminRounds(){
-   $("ceRoundCount").textContent=rounds.length;$("ceOpenCount").textContent=rounds.filter(r=>r.status==="open").length;
-   $("ceAssignedCount").textContent=rounds.reduce((s,r)=>s+Number(r.total),0);$("ceSubmittedCount").textContent=rounds.reduce((s,r)=>s+Number(r.submitted),0);
-   const filter=$("ceRoundFilter").value,visible=rounds.filter(r=>!filter||r.status===filter);
-   $("ceRounds").innerHTML=visible.length?visible.map(r=>`<article class="ce-round"><div class="ce-round-top"><div><h3>${esc(r.title)}</h3><div class="ce-round-dates"><span>Mở đề: ${date(r.opens_at)}</span><span>Đóng đề: ${date(r.closes_at)}</span></div></div>${pill(r.status)}</div><div class="ce-round-summary"><span><b>${r.total}</b> được giao</span><span><b>${r.submitted}</b> đã nộp</span><span><b>${r.passed}</b> đạt</span><span><b>${r.failed}</b> không đạt</span><span><b>${r.absent}</b> vắng</span></div><div class="ce-round-actions"><button type="button" data-report="${esc(r.id)}">Xem kết quả →</button></div></article>`).join(""):'<div class="ce-empty">Chưa có đợt kiểm tra phù hợp.</div>';
+   const s=summarizeAdminRounds(rounds);
+   $("ceAdminStats").innerHTML=`<div class="ce-stat-header"><div><h2>Tổng hợp toàn bộ bài kiểm tra</h2><p>${s.rounds} đợt kiểm tra · ${rounds.filter(r=>r.status==="open").length} đang mở</p></div></div><div class="ce-stat-grid">${statCard("Lượt giao bài",s.assigned,"","Mỗi học viên × đợt kiểm tra")}${statCard("Đã nộp",s.submitted,"","Tỷ lệ nộp "+examPercentLabel(examPercent(s.submitted,s.assigned)))}${statCard("Đạt",s.passed,"good","Tỷ lệ đạt "+examPercentLabel(s.rate))}${statCard("Không đạt",s.failed,"bad","Chỉ tính bài đã nộp")}</div>${statBreakdown(s)}`;
+   const visible=filterExamRounds(rounds,{search:$("ceRoundSearch").value,status:$("ceRoundFilter").value});
+   $("ceRounds").innerHTML=visible.length?visible.map(r=>`<article class="ce-round"><div class="ce-round-top"><div><h3>${esc(r.title)}</h3><div class="ce-round-dates"><span>Mở đề: ${date(r.opens_at)} · Đóng đề: ${date(r.closes_at)}</span></div></div>${pill(r.status)}</div><div class="ce-round-stat"><div><small>Được giao</small><b>${Number(r.total)||0}</b></div><div><small>Đã nộp</small><b>${Number(r.submitted)||0}</b></div><div class="good"><small>Đạt</small><b>${Number(r.passed)||0}</b></div><div class="bad"><small>Không đạt</small><b>${Number(r.failed)||0}</b></div><div><small>Chưa dự thi</small><b>${Number(r.absent)||0}</b></div></div><div class="ce-stat-detail"><span>Tỷ lệ đạt: <b>${examPercentLabel(examPercent(Number(r.passed),Number(r.submitted)))}</b> trên bài đã nộp</span><button type="button" data-report="${esc(r.id)}">Xem kết quả →</button></div></article>`).join(""):'<div class="ce-empty">Chưa có đợt kiểm tra phù hợp.</div>';
  }
  function renderStudentRounds(){
-   $("ceStudentRounds").innerHTML=rounds.length?rounds.map(r=>{
-     const can=["open","started","passed","failed"].includes(r.status), label=r.status==="started"?"Tiếp tục làm bài":r.submitted_at?"Xem kết quả":"Bắt đầu làm bài";
-     return `<article class="ce-round" id="round-${esc(r.id)}"><div class="ce-round-top"><div><h3>${esc(r.title)}</h3><div class="ce-round-dates"><span>Mở đề: ${date(r.opens_at)}</span><span>Đóng đề: ${date(r.closes_at)}</span><span>Hạng ${esc(r.license)} · ${r.rules.count} câu · ${r.rules.minutes} phút · đạt từ ${r.rules.pass} điểm</span>${r.deadline&&!r.submitted_at?`<span>Hạn làm bài: ${date(r.deadline)}</span>`:""}</div></div>${pill(r.status)}</div>${r.submitted_at?`<div class="ce-round-summary"><b>Điểm: ${r.score}/${r.rules.count}</b><span>${r.critical_correct?"Đúng":"Sai hoặc bỏ trống"} câu điểm liệt</span></div>`:""}<div class="ce-round-actions"><button type="button" class="ce-primary" data-start="${esc(r.id)}" ${can?"":"disabled"}>${can?label:r.status==="scheduled"?"Chưa đến giờ mở đề":"Đã hết thời gian"}</button></div></article>`;
-   }).join(""):'<div class="ce-empty">Bạn chưa được giao đợt kiểm tra nào.</div>';
+   const s=summarizeStudentRounds(rounds);
+   $("ceStudentStats").innerHTML=`<div class="ce-stat-header"><div><h2>Tổng hợp bài kiểm tra của tôi</h2><p>Kết quả kiểm tra do Admin giao, không gồm thi thử tự do.</p></div></div><div class="ce-stat-grid">${statCard("Được giao",s.assigned)}${statCard("Đã nộp",s.submitted)}${statCard("Đạt",s.passed,"good")}${statCard("Không đạt",s.failed,"bad")}${statCard("Chưa dự thi",s.absent,"neutral")}${statCard("Chưa nộp",s.pending,"neutral","Chưa mở, đang mở hoặc đang làm")}${statCard("Tỷ lệ đạt",examPercentLabel(s.rate),"good","Trên số bài đã nộp")}${statCard("Điểm trung bình",examPercentLabel(s.average),"","Tỷ lệ câu đúng trung bình")}</div>${statBreakdown(s)}`;
+   const visible=filterExamRounds(rounds,{search:$("ceStudentRoundSearch").value,status:$("ceStudentRoundFilter").value});
+   $("ceStudentRounds").innerHTML=visible.length?visible.map(r=>{
+     const can=["open","started","passed","failed"].includes(r.status), label=r.status==="started"?"Tiếp tục làm bài":r.submitted_at?"Xem lại bài":"Bắt đầu làm bài";
+     return `<article class="ce-round" id="round-${esc(r.id)}"><div class="ce-round-top"><div><h3>${esc(r.title)}</h3><div class="ce-round-dates"><span>Mở đề: ${date(r.opens_at)}</span><span>Đóng đề: ${date(r.closes_at)}</span><span>Hạng ${esc(r.license)} · ${esc(r.rules.count)} câu · ${esc(r.rules.minutes)} phút · đạt từ ${esc(r.rules.pass)} điểm</span>${r.deadline&&!r.submitted_at?`<span>Hạn làm bài: ${date(r.deadline)}</span>`:""}</div></div>${pill(r.status)}</div>${r.submitted_at?`<div class="ce-history-score"><strong>${esc(r.score)}/${esc(r.rules.count)}</strong><small>${examPercentLabel(examPercent(Number(r.score),Number(r.rules.count)))} câu đúng · ${r.critical_correct?"Đúng":"Sai hoặc bỏ trống"} câu điểm liệt<br>Đã nộp: ${date(r.submitted_at)}</small></div>`:""}<div class="ce-round-actions"><button type="button" class="ce-primary" data-start="${esc(r.id)}" ${can?"":"disabled"}>${can?label:r.status==="scheduled"?"Chưa đến giờ mở đề":"Đã hết thời gian"}</button></div></article>`;
+   }).join(""):'<div class="ce-empty">'+(rounds.length?"Không có bài kiểm tra phù hợp.":"Bạn chưa được giao đợt kiểm tra nào.")+'</div>';
  }
  async function refresh(){
    if(loading||active)return;loading=true;$("ceRefresh").disabled=true;
@@ -55,12 +69,51 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
    }catch(e){error(e.message||"Không thể tải đợt kiểm tra.");if($("ceAdmin").hidden&&$("ceStudent").hidden)setGate("Không thể xác thực quyền hoặc kết nối dữ liệu. Vui lòng đăng nhập tài khoản phù hợp.",!demo);show("ceRefresh",true);}
    finally{loading=false;$("ceRefresh").disabled=false;}
  }
+ function renderReportRows(reset=false){
+   if(reset)reportPage=0;
+   const rows=filterExamRows(reportRows,{search:$("ceReportSearch").value,course:$("ceReportCourse").value,license:$("ceReportLicense").value,status:$("ceReportStatus").value}),s=summarizeStudentRounds(rows),pages=Math.max(1,Math.ceil(rows.length/reportPageSize));
+   reportPage=Math.max(0,Math.min(reportPage,pages-1));
+   $("ceReportStats").innerHTML=`<div class="ce-stat-grid">${statCard("Được giao",s.assigned)}${statCard("Đã nộp",s.submitted)}${statCard("Đạt",s.passed,"good","Tỷ lệ đạt "+examPercentLabel(s.rate))}${statCard("Không đạt",s.failed,"bad")}${statCard("Chưa dự thi",s.absent,"neutral")}${statCard("Chưa nộp",s.pending,"neutral")}${statCard("Điểm trung bình",examPercentLabel(s.average),"","Tỷ lệ câu đúng trung bình")}</div>`;
+   $("ceReportRows").innerHTML=rows.slice(reportPage*reportPageSize,(reportPage+1)*reportPageSize).map(r=>`<div class="ce-report-row"><div><strong>${esc(r.student_name)}</strong><small>${esc(r.student_code)} · ${esc(r.course||"Chưa có khóa")}</small></div><div class="ce-report-license">${esc(r.license)}</div><div><strong>${r.submitted_at?`${esc(r.score)}/${esc(r.rules.count)}`:"—"}</strong><small>${r.submitted_at?date(r.submitted_at):""}</small></div><div>${pill(r.status)}</div><div class="ce-report-print">${r.submitted_at&&printRecord?`<button type="button" class="ce-review-button" data-review-round="${esc(reportId)}" data-review-student="${esc(r.student_id)}">Xem bài</button><button type="button" class="ce-print-button" data-print-round="${esc(reportId)}" data-print-student="${esc(r.student_id)}">In biên bản</button>`:""}</div></div>`).join("")||'<div class="ce-empty">Không có học viên đáp ứng bộ lọc.</div>';
+   $("ceReportPage").textContent=rows.length?`${reportPage*reportPageSize+1}–${Math.min((reportPage+1)*reportPageSize,rows.length)} / ${rows.length} lượt`:"0 lượt";$("ceReportPrev").disabled=reportPage===0;$("ceReportNext").disabled=reportPage>=pages-1;
+ }
  async function report(id){
-   error("");$("ceReportMessage").textContent="";try{const data=await call("report",{id});const rows=data.rows||[];$("ceReportTitle").textContent=data.title;
-     $("ceReportStats").innerHTML=metrics([["Được giao",rows.length],["Đạt",rows.filter(r=>r.status==="passed").length],["Không đạt",rows.filter(r=>r.status==="failed").length],["Chưa dự thi",rows.filter(r=>r.status==="absent").length]]);
-     $("ceReportRows").innerHTML=rows.map(r=>`<div class="ce-report-row"><div><strong>${esc(r.student_name)}</strong><small>${esc(r.student_code)} · ${esc(r.course)}</small></div><div class="ce-report-license">${esc(r.license)}</div><div><strong>${r.submitted_at?`${r.score}/${r.rules.count}`:"—"}</strong><small>${r.submitted_at?date(r.submitted_at):""}</small></div><div>${pill(r.status)}</div><div class="ce-report-print">${r.submitted_at&&printRecord?`<button type="button" class="ce-print-button" data-print-round="${esc(id)}" data-print-student="${esc(r.student_id)}">In biên bản</button>`:""}</div></div>`).join("")||'<div class="ce-empty">Chưa có học viên.</div>';
-     if(!$("ceReport").open)$("ceReport").showModal();
+   error("");$("ceReportMessage").textContent="";
+   try{
+     const data=await call("report",{id});reportRows=data.rows||[];reportId=id;$("ceReportTitle").textContent=data.title||"Kết quả kiểm tra";
+     $("ceReportSearch").value="";$("ceReportLicense").value="";$("ceReportStatus").value="";$("ceReportCourse").innerHTML='<option value="">Tất cả khóa</option>'+[...new Set(reportRows.map(r=>r.course).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"vi")).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+     renderReportRows(true);if(!$("ceReport").open)$("ceReport").showModal();
    }catch(e){error(e.message||"Không tải được kết quả.");}
+ }
+ function renderReview(){
+   if(!reviewRecord)return;
+   const r=reviewRecord,filter=$("ceReviewFilter").value,list=r.questions.filter(q=>!filter||(filter==="correct"&&q.selected===q.correct)||(filter==="wrong"&&q.selected!==null&&q.selected!==q.correct)||(filter==="blank"&&q.selected===null)||(filter==="critical"&&q.critical));
+   $("ceReviewMessage").textContent=`${list.length}/${r.questions.length} câu · Đối chiếu đúng thứ tự và đáp án đã lưu.`;
+   $("ceReviewQuestions").innerHTML=list.map(q=>{
+     const current=reviewBank?.get(q.question_id),valid=current&&Number(current.answer)===q.correct&&Array.isArray(current.options)&&current.options.length===q.options&&current.options.every((o,i)=>Number(o.n)===i+1);
+     const label=q.selected===q.correct?"Đúng":q.selected===null?"Bỏ trống":"Sai",state=q.selected===q.correct?"passed":q.selected===null?"absent":"failed";
+     return `<article class="ce-review-question"><div class="ce-review-qhead"><b>Câu ${q.position} · Mã câu ${q.question_id} ${q.critical?'<span class="ce-review-critical">· Điểm liệt</span>':""}</b><span class="ce-pill ce-status-${state}">${label}</span></div><h3>${valid?esc(current.question):"Nội dung câu hỏi hiện tại không khớp với dữ liệu đã lưu."}</h3>${valid&&current.imageAtlas?`<div class="ce-review-image" data-review-image="${q.question_id}" role="img" aria-label="Hình minh họa câu hỏi"></div>`:""}<div class="ce-review-choices">${Array.from({length:q.options},(_,i)=>{const n=i+1,correct=n===q.correct,selected=n===q.selected;return `<div class="ce-review-choice ${correct?"is-correct":selected?"is-wrong":""}"><span>${n}.</span><div>${valid?esc(current.options[i].text):"Phương án "+n}</div>${correct||selected?`<strong>${correct&&selected?"Đã chọn · Đúng":correct?"Đáp án đúng":"Đã chọn"}</strong>`:""}</div>`}).join("")}</div><p class="ce-review-meta">Học viên chọn: ${q.selected===null?"Bỏ trống":q.selected} · Đáp án đúng: ${q.correct}</p></article>`;
+   }).join("")||'<div class="ce-empty">Không có câu hỏi phù hợp.</div>';
+   $("ceReviewQuestions").querySelectorAll("[data-review-image]").forEach(pic=>{
+     const a=reviewBank?.get(Number(pic.dataset.reviewImage))?.imageAtlas,nums=[a?.w,a?.h,a?.atlasW,a?.atlasH,a?.x,a?.y].map(Number);
+     if(!a||typeof a.file!=="string"||!/^[a-zA-Z0-9_./-]+$/.test(a.file)||a.file.includes("..")||!nums.every(Number.isFinite)||nums[0]<=0||nums[1]<=0||nums[2]<nums[0]||nums[3]<nums[1]){pic.hidden=true;return;}
+     const [w,h,aw,ah,x,y]=nums;pic.style.width=`min(100%, ${Math.min(w*1.75,650)}px)`;pic.style.aspectRatio=`${w}/${h}`;pic.style.backgroundImage=`url("/questions/${a.file}")`;pic.style.backgroundSize=`${aw/w*100}% ${ah/h*100}%`;pic.style.backgroundPosition=`${aw===w?0:x/(aw-w)*100}% ${ah===h?0:y/(ah-h)*100}%`;
+   });
+ }
+ async function reviewAdmin(roundId,studentId){
+   if(role!=="admin"||!printRecord)return;
+   const generation=++reviewGeneration;reviewRecord=null;reviewBank=null;$("ceReviewName").textContent="Xem lại bài kiểm tra";$("ceReviewSubtitle").textContent="";$("ceReviewSummary").innerHTML="";$("ceReviewQuestions").innerHTML="";$("ceReviewFilter").value="";$("ceReviewMessage").textContent="Đang tải bài đã nộp…";if(!$("ceReview").open)$("ceReview").showModal();
+   try{
+     const record=validatePrintRecord(await printRecord(roundId,studentId));
+     if(generation!==reviewGeneration)return;
+     if(record.round_id!==roundId||record.student_id!==studentId)throw Error("Dữ liệu bài kiểm tra không đúng học viên đã chọn.");
+     reviewRecord=record;$("ceReviewName").textContent=record.student_name;$("ceReviewSubtitle").textContent=`${record.title} · ${record.student_code} · Hạng ${record.license} · Nộp: ${date(record.submitted_at)}`;
+     const wrong=record.questions.filter(q=>q.selected!==null&&q.selected!==q.correct).length,blank=record.questions.filter(q=>q.selected===null).length;
+     $("ceReviewSummary").innerHTML=metrics([["Kết quả",record.passed?"Đạt":"Không đạt"],["Điểm",record.score+"/"+record.rules.count],["Câu sai",wrong],["Bỏ trống",blank]]);
+     try{if(!bank){const loaded=await getQuestionBank();if(Array.isArray(loaded)&&loaded.length===600)bank=loaded;}}catch{}
+     if(generation!==reviewGeneration)return;
+     reviewBank=new Map((bank||[]).map(q=>[q.id,q]));renderReview();
+   }catch(e){if(generation===reviewGeneration)$("ceReviewMessage").textContent=e.message||"Không tải được bài kiểm tra.";}
  }
  function displayResult(data){
    active=data;clearInterval(clock);reviewing=true;renderQuestion();
@@ -91,6 +144,7 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
    $("ceSubmit").disabled=busy;$("ceSubmit").hidden=reviewing;$("ceReturn").hidden=!reviewing;$("ceTimer").hidden=reviewing;
  }
  async function start(id,button){
+   if(role!=="student")return;
    error("");button.disabled=true;
    try{
      if(!bank){bank=await getQuestionBank();if(!Array.isArray(bank)||bank.length!==600){bank=null;throw Error("Ngân hàng câu hỏi chưa đầy đủ.");}}
@@ -121,14 +175,18 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
  function navigate(i){if(busy)return;index=Math.max(0,Math.min(questions.length-1,i));renderQuestion();}
  $("ceDemo").hidden=!demo;
  $("ceBack").href=role==="admin"?"/?login=1":"/hoc-vien.html";
- $("ceSubtitle").textContent=role==="admin"?"Chỉ định học viên, thiết lập thời gian và theo dõi kết quả.":"Làm bài kiểm tra được Admin giao.";
+ $("ceSubtitle").textContent=role==="admin"?"Theo dõi kết quả, xem lại bài đã nộp và giao đợt kiểm tra.":"Xem thống kê, lịch sử và bài kiểm tra được giao.";
  $("ceRefresh").onclick=refresh;
  $("ceCourse").onchange=renderStudents;$("ceLicense").onchange=renderStudents;$("ceSearch").oninput=renderStudents;
  $("ceStudents").onchange=e=>{const id=e.target.dataset.student;if(!id)return;e.target.checked?selected.add(id):selected.delete(id);renderStudents();};
  $("ceAll").onchange=e=>{for(const s of filteredStudents().filter(s=>s.eligible))e.target.checked?selected.add(s.id):selected.delete(s.id);renderStudents();};
- $("ceClear").onclick=()=>{selected.clear();renderStudents();};$("ceRoundFilter").onchange=renderAdminRounds;
+ $("ceClear").onclick=()=>{selected.clear();renderStudents();};$("ceRoundFilter").onchange=renderAdminRounds;$("ceRoundSearch").oninput=renderAdminRounds;
+ $("ceTabStats").onclick=()=>setAdminTab("stats");$("ceTabCreate").onclick=()=>setAdminTab("create");$("ceStudentRoundSearch").oninput=renderStudentRounds;$("ceStudentRoundFilter").onchange=renderStudentRounds;
+ $("ceReportSearch").oninput=()=>renderReportRows(true);for(const id of ["ceReportCourse","ceReportLicense","ceReportStatus"])$(id).onchange=()=>renderReportRows(true);$("ceReportPrev").onclick=()=>{reportPage--;renderReportRows();};$("ceReportNext").onclick=()=>{reportPage++;renderReportRows();};
+ $("ceReviewFilter").onchange=renderReview;$("ceCloseReview").onclick=()=>$("ceReview").close();$("ceReview").addEventListener("close",()=>{reviewGeneration++;reviewRecord=null;reviewBank=null;$("ceReviewQuestions").innerHTML="";});
  $("ceRounds").onclick=e=>{const b=e.target.closest("[data-report]");if(b)void report(b.dataset.report);};
  $("ceReportRows").onclick=async e=>{
+   const review=e.target.closest("[data-review-round][data-review-student]");if(review){void reviewAdmin(review.dataset.reviewRound,review.dataset.reviewStudent);return;}
    const button=e.target.closest("[data-print-round][data-print-student]");
    if(!button||role!=="admin"||!printRecord)return;
    button.disabled=true;button.textContent="Đang tải…";$("ceReportMessage").textContent="";
@@ -147,7 +205,7 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
      if(requestId&&requestSignature!==signature)throw Error("Đợt trước chưa được xác nhận. Hãy làm mới trang và kiểm tra danh sách đợt trước khi thay đổi nội dung.");
      if(!confirm(`Giao đợt “${title}” cho ${selected.size} học viên? Mở: ${date(opens_at)}. Đóng: ${date(closes_at)}.`))return;
      if(!requestId){requestId=crypto.randomUUID();requestSignature=signature;}b.disabled=true;b.textContent="Đang tạo đợt…";
-     await call("create",{id:requestId,...payload});requestId=null;requestSignature="";selected.clear();$("ceTitle").value="";await refresh();
+     await call("create",{id:requestId,...payload});requestId=null;requestSignature="";selected.clear();$("ceTitle").value="";await refresh();setAdminTab("stats");
    }catch(e){error(e.message||"Không tạo được đợt. Vui lòng thử lại.");}
    finally{b.disabled=false;b.textContent="+ Tạo đợt và giao đề";}
  };
@@ -163,3 +221,4 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
  setInterval(()=>{if(document.visibilityState==="visible"&&!active&&!$("ceReport").open&&!requestId)void refresh();},30000);
  void refresh();
 }
+
