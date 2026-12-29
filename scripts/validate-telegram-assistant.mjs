@@ -12,11 +12,11 @@ assert.doesNotMatch(safePushTitle("SĐT 0900000001 CCCD 123456789012"),/09000000
 const adminId="11111111-1111-4111-8111-111111111111",studentId="22222222-2222-4222-8222-222222222222";
 const privateMessage=(text,id=101)=>({message:{chat:{id,type:"private"},from:{id,is_bot:false},text}});
 assert.equal(validChat(privateMessage("/help").message),true);assert.equal(validChat({chat:{id:-1,type:"group"},from:{id:101}}),false);
-const calls=[];let identity={};let botWebhook="https://www.hoclaixecungdat.com/api/telegram-webhook";
+const calls=[];let identity={};let botWebhook="https://www.hoclaixecungdat.com/api/telegram-webhook";let botFailure=false;
 const response=obj=>new Response(JSON.stringify(obj),{status:200,headers:{"Content-Type":"application/json"}});
 globalThis.fetch=async(url,opts={})=>{const u=new URL(url),name=u.pathname.split("/").at(-1),b=opts.body?JSON.parse(opts.body):{};calls.push({name,b,host:u.hostname});
  if(u.hostname==="api.telegram.org"){
-  if(name==="getMe")return response({ok:true,result:{username:"HocLaiXeMockBot"}});
+  if(name==="getMe"){if(botFailure)return new Response(JSON.stringify({ok:false,error_code:401,description:"private provider detail"}),{status:401});return response({ok:true,result:{username:"HocLaiXeMockBot"}});}
   if(name==="getWebhookInfo")return response({ok:true,result:{url:botWebhook}});
   if(["sendMessage","setWebhook"].includes(name))return response({ok:true,result:{}});
  }
@@ -41,6 +41,7 @@ assert.equal((await run(setup,{method:"GET"})).status,405);
 assert.equal((await run(setup,{body:{action:"link",token:"bad",kind:"admin"}})).status,401);
 assert.equal((await run(setup,{body:{action:"configure",token:"student-token",kind:"student"}})).status,403);assert.ok(!calls.some(c=>c.name==="setWebhook"));
 const publicInfo=await run(setup,{method:"GET",query:{public:"1"}});assert.deepEqual(publicInfo.body,{ok:true,ready:true,botUrl:"https://t.me/HocLaiXeMockBot"});assert.equal((await run(setup,{body:{action:"configure_server"},headers:{authorization:"Bearer bad"}})).status,401);assert.ok(!calls.some(c=>c.name==="setWebhook"));const serverConfigured=await run(setup,{body:{action:"configure_server"},headers:{authorization:"Bearer "+process.env.TELEGRAM_DISPATCH_SECRET}});assert.equal(serverConfigured.status,200);assert.equal(calls.findLast(c=>c.name==="setWebhook").b.url,"https://www.hoclaixecungdat.com/api/telegram-webhook");
+assert.equal((await run(setup,{body:{action:"diagnose_server"},headers:{authorization:"Bearer bad"}})).status,401);botFailure=true;const diagnosis=await run(setup,{body:{action:"diagnose_server"},headers:{authorization:"Bearer "+process.env.TELEGRAM_DISPATCH_SECRET}});assert.deepEqual(diagnosis.body,{ok:false,stage:"getMe",telegramStatus:401});assert.doesNotMatch(JSON.stringify(diagnosis),/private provider detail|test-token/);botFailure=false;
 const linked=await run(setup,{body:{action:"link",token:"admin-token",kind:"admin"}});assert.equal(linked.status,200);assert.match(linked.body.url,/^https:\/\/t\.me\/HocLaiXeMockBot\?start=[A-Za-z0-9_-]{32}$/);assert.equal(linked.body.expiresIn,300);assert.equal(linked.body.botUrl,"https://t.me/HocLaiXeMockBot");const issued=calls.findLast(c=>c.name==="app_telegram_issue_v2");assert.equal(issued.b.p_hash,hashCode(linked.body.url.split("=")[1]));assert.equal(issued.b.p_role,"admin");
 botWebhook="https://wrong.invalid/";assert.equal((await run(setup,{body:{action:"link",token:"admin-token",kind:"admin"}})).status,409);botWebhook="https://www.hoclaixecungdat.com/api/telegram-webhook";
 assert.equal((await run(webhook,{body:privateMessage("/start")})).status,401);let before=calls.length;assert.equal((await run(webhook,{headers:{"x-telegram-bot-api-secret-token":webhookSecret()},body:{message:{chat:{id:-1,type:"group"},from:{id:101},text:"/start"}}})).status,200);assert.equal(calls.length,before);

@@ -20,10 +20,11 @@ export default async function handler(req,res){
    if(!webhookReady)return res.status(503).json({ok:false,ready:false});
    res.setHeader("Cache-Control","public, s-maxage=900, stale-while-revalidate=60");return res.status(200).json({ok:true,ready:true,botUrl});
   }
-  if(body.action==="configure_server"){
+  if(body.action==="configure_server"||body.action==="diagnose_server"){
    const secret=String(process.env.TELEGRAM_DISPATCH_SECRET||"");
    if(secret.length<32||!equalSecret(req.headers.authorization,"Bearer "+secret))return res.status(401).json({ok:false});
-   await configureWebhook();return res.status(200).json({ok:true});
+   let stage="getMe";
+   try{await telegram("getMe");stage="getWebhookInfo";const info=await telegram("getWebhookInfo");if(body.action==="diagnose_server")return res.status(200).json({ok:true,webhookReady:info?.url===SITE+"/api/telegram-webhook"});stage="setWebhook";await configureWebhook();return res.status(200).json({ok:true});}catch(error){const status=error?.telegramStatus;return res.status(503).json({ok:false,stage,telegramStatus:status==="network"||Number.isInteger(status)?status:"unknown"});}
   }
   const account=await validateWebsite(body.token,body.kind);if(!account)return res.status(401).json({ok:false,error:"Vui lòng đăng nhập tài khoản hợp lệ."});
   if(body.action==="disconnect"){await rpc("app_telegram_unlink_v2",{p_role:account.role,p_account:account.id});return res.status(200).json({ok:true,linked:false});}
