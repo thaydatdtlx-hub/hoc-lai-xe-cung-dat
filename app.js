@@ -226,8 +226,8 @@ function showApp(){
   document.querySelectorAll(".admin-only").forEach(x=>x.classList.toggle("hidden",me.role!=="admin"));
   $("ownerFilter").classList.toggle("hidden",me.role!=="admin");
   $("studentOwnerWrap").classList.toggle("hidden",me.role!=="admin");
-  publishAdminAssistantContext();
   mountTelegramConnect({kind:"admin",getToken:()=>token,allowed:()=>!!token&&me?.role==="admin"&&!me?.force_change_password,anchorId:"pushNotificationStatus"});
+  publishAdminAssistantContext();
 }
 function nextPaint(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))}
 
