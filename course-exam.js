@@ -1,7 +1,7 @@
 import {renderExamResultNotice} from "./exam-result-notice.js";
 import {openCourseExamPrint,validatePrintRecord} from "./course-exam-print.js";
 import {summarizeStudentRounds,summarizeAdminRounds,filterExamRows,filterExamRounds,examPercent,examPercentLabel} from "./course-exam-stats.js";
-export function mountCourseExam({call, role, printRecord=null, demo=false, getQuestionBank=async()=>{const r=await fetch("/data/600-cau-hoi-2025.json");if(!r.ok)throw Error("Không tải được ngân hàng câu hỏi.");return r.json();}}){
+export function mountCourseExam({call, role, printRecord=null, studentStats=null, demo=false, getQuestionBank=async()=>{const r=await fetch("/data/600-cau-hoi-2025.json");if(!r.ok)throw Error("Không tải được ngân hàng câu hỏi.");return r.json();}}){
  const $=id=>document.getElementById(id), esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const statusNames={scheduled:"Chưa mở",open:"Đang mở",closed:"Đã đóng",started:"Đang làm",passed:"Đạt",failed:"Không đạt",absent:"Chưa dự thi"};
  const fmt=new Intl.DateTimeFormat("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",dateStyle:"short",timeStyle:"short",hourCycle:"h23"});
@@ -10,7 +10,8 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
  const pill=s=>`<span class="ce-pill ce-status-${esc(s)}">${esc(statusNames[s]||s)}</span>`;
  const metrics=(items)=>items.map(([s,n])=>`<article><span>${esc(s)}</span><strong>${esc(n)}</strong></article>`).join("");
  const normalize=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/gi,"d").toLowerCase();
- let reportRows=[],reportId="",reportPage=0,reviewRecord=null,reviewBank=null,reviewGeneration=0;const reportPageSize=20;
+ let reportRows=[],reportId="",reportPage=0,reviewRecord=null,reviewBank=null,reviewGeneration=0;
+ let adminTab="stats",studentStatOffset=0,studentListGeneration=0,studentSearchTimer=null,studentHistoryId="",studentHistoryOffset=0,studentHistoryGeneration=0;const reportPageSize=20;
  let students=[],rounds=[],selected=new Set(),requestId=null,requestSignature="",loading=false,bank=null,active=null,questions=[],index=0,reviewing=false,busy=false,clock=null,serverAt=0,perfAt=0,autoRetryAt=0,focusedRound=false;
  const error=(message)=>{$("ceAlert").textContent=message||"";$("ceAlert").hidden=!message;};
  const show=(id,visible)=>{$(id).hidden=!visible};
@@ -41,7 +42,45 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
    return `<div class="ce-stat-breakdown"><div class="ce-stat-bar" aria-hidden="true">${bar}</div><div class="ce-stat-legend">${rows.map(([label,key,n])=>`<span><i class="${key}"></i>${esc(label)} <b>${n}</b></span>`).join("")}</div></div>`;
  }
  function setAdminTab(tab){
-   const stats=tab==="stats";show("ceAdminStatsPanel",stats);show("ceCreate",!stats);$("ceTabStats").setAttribute("aria-selected",String(stats));$("ceTabCreate").setAttribute("aria-selected",String(!stats));
+   if(role!=="admin")return;
+   adminTab=tab;show("ceAdminStatsPanel",tab==="stats");show("ceCreate",tab==="create");show("ceByStudent",tab==="students");
+   for(const [id,value] of [["ceTabStats","stats"],["ceTabCreate","create"],["ceTabStudents","students"]])$(id).setAttribute("aria-selected",String(tab===value));
+   if(tab==="students")void loadStudentStats(true);
+ }
+ function numerical(v){const n=Number(v);return Number.isFinite(n)&&n>=0?Math.floor(n):0;}
+ function ratio(v){return v!==null&&v!==undefined&&Number.isFinite(Number(v))?examPercentLabel(Number(v)):"—";}
+ function statPageLabel(offset,count,total,noun){return count?`${offset+1}–${offset+count} / ${total} ${noun}`:`0 / ${total} ${noun}`;}
+ async function loadStudentStats(reset=false){
+   if(role!=="admin"||!studentStats||adminTab!=="students")return;
+   if(reset)studentStatOffset=0;
+   clearTimeout(studentSearchTimer);const generation=++studentListGeneration;
+   $("ceByStudentStatus").textContent="Đang tải thống kê…";$("ceByStudentPrev").disabled=true;$("ceByStudentNext").disabled=true;
+   try{
+     const result=await studentStats("list",{search:$("ceByStudentSearch").value.trim(),course:$("ceByStudentCourse").value,license:$("ceByStudentLicense").value,offset:studentStatOffset});
+     if(generation!==studentListGeneration||adminTab!=="students")return;
+     const rows=Array.isArray(result.rows)?result.rows:[],total=numerical(result.total),course=$("ceByStudentCourse").value;
+     $("ceByStudentCourse").innerHTML='<option value="">Tất cả khóa</option>'+(Array.isArray(result.courses)?result.courses:[]).map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");if([...$("ceByStudentCourse").options].some(o=>o.value===course))$("ceByStudentCourse").value=course;
+     $("ceByStudentRows").innerHTML=rows.map(r=>`<article class="ce-student-stat-row"><div class="ce-student-stat-name"><strong>${esc(r.student_name)}</strong><small>${esc(r.student_code)} · ${esc(r.course||"Chưa có khóa")} · Hạng ${esc(r.license||"—")}</small><small>Nộp gần nhất: ${date(r.last_submitted_at)}</small></div><div class="ce-student-stat-counts"><div><small>Được giao</small><b>${numerical(r.assigned)}</b></div><div><small>Đã nộp</small><b>${numerical(r.submitted)}</b></div><div class="good"><small>Đạt</small><b>${numerical(r.passed)}</b></div><div class="bad"><small>Không đạt</small><b>${numerical(r.failed)}</b></div><div><small>Điểm TB</small><b>${ratio(r.average)}</b></div></div><div class="ce-student-stat-action"><small>Tỷ lệ đạt: <b>${ratio(r.rate)}</b></small><button type="button" data-student-history="${esc(r.student_id)}">Xem lịch sử →</button></div></article>`).join("")||'<div class="ce-empty">Không có học viên phù hợp hoặc chưa có bài kiểm tra được giao.</div>';
+     $("ceByStudentStatus").textContent=`${total} học viên phù hợp · Điểm TB tính theo tỷ lệ câu đúng của bài đã nộp.`;
+     $("ceByStudentPage").textContent=statPageLabel(studentStatOffset,rows.length,total,"học viên");$("ceByStudentPrev").disabled=studentStatOffset===0;$("ceByStudentNext").disabled=studentStatOffset+rows.length>=total||rows.length===0;
+   }catch(e){if(generation===studentListGeneration){$("ceByStudentRows").innerHTML="";$("ceByStudentStatus").textContent="Không thể tải thống kê theo học viên. "+(e.message||"Vui lòng thử lại.");$("ceByStudentPage").textContent="—";}}
+ }
+ async function openStudentHistory(id,reset=true){
+   if(role!=="admin"||!studentStats)return;
+   if(reset){studentHistoryId=id;studentHistoryOffset=0;$("ceStudentHistoryTitle").textContent="Lịch sử bài kiểm tra";$("ceStudentHistorySubtitle").textContent="";$("ceStudentHistoryStats").innerHTML="";$("ceStudentHistoryRows").innerHTML="";}
+   const generation=++studentHistoryGeneration;
+   $("ceStudentHistoryStatus").textContent="Đang tải lịch sử…";$("ceStudentHistoryPrev").disabled=true;$("ceStudentHistoryNext").disabled=true;if(!$("ceStudentHistory").open)$("ceStudentHistory").showModal();
+   try{
+     const result=await studentStats("history",{student_id:studentHistoryId,offset:studentHistoryOffset});
+     if(generation!==studentHistoryGeneration)return;
+     const r=result.summary,rows=Array.isArray(result.rows)?result.rows:[],total=numerical(result.total);
+     if(!r||r.student_id!==studentHistoryId||rows.some(x=>x.student_id!==studentHistoryId))throw Error("Dữ liệu trả về không đúng học viên.");
+     $("ceStudentHistoryTitle").textContent=r.student_name;$("ceStudentHistorySubtitle").textContent=`${r.student_code} · ${r.course||"Chưa có khóa"} · Hạng ${r.license||"—"}`;
+     $("ceStudentHistoryStats").innerHTML=`<div class="ce-stat-grid">${statCard("Được giao",numerical(r.assigned))}${statCard("Đã nộp",numerical(r.submitted))}${statCard("Đạt",numerical(r.passed),"good")}${statCard("Không đạt",numerical(r.failed),"bad")}${statCard("Chưa dự thi",numerical(r.absent),"neutral")}${statCard("Chưa nộp",numerical(r.pending),"neutral")}${statCard("Tỷ lệ đạt",ratio(r.rate),"good","Trên bài đã nộp")}${statCard("Điểm trung bình",ratio(r.average),"","Tỷ lệ câu đúng trung bình")}</div>`;
+     $("ceStudentHistoryRows").innerHTML=rows.map(x=>`<article class="ce-round"><div class="ce-round-top"><div><h3>${esc(x.title)}</h3><div class="ce-round-dates"><span>${date(x.opens_at)} – ${date(x.closes_at)}</span><span>Hạng ${esc(x.license)} · ${esc(x.course||"Chưa có khóa")}</span></div></div>${pill(x.status)}</div>${x.submitted_at?`<div class="ce-history-score"><strong>${esc(x.score)}/${esc(x.rules?.count)}</strong><small>${x.critical_correct?"Đúng":"Sai hoặc bỏ trống"} câu điểm liệt<br>Nộp: ${date(x.submitted_at)}</small></div>`:""}${x.submitted_at&&printRecord?`<div class="ce-round-actions"><button type="button" data-review-round="${esc(x.id)}" data-review-student="${esc(x.student_id)}">Xem bài</button><button type="button" data-print-round="${esc(x.id)}" data-print-student="${esc(x.student_id)}">In biên bản</button></div>`:""}</article>`).join("")||'<div class="ce-empty">Chưa có lịch sử phù hợp.</div>';
+     $("ceStudentHistoryStatus").textContent="Lịch sử tất cả bài kiểm tra được giao · Mới nhất trước.";
+     $("ceStudentHistoryPage").textContent=statPageLabel(studentHistoryOffset,rows.length,total,"bài");$("ceStudentHistoryPrev").disabled=studentHistoryOffset===0;$("ceStudentHistoryNext").disabled=studentHistoryOffset+rows.length>=total||rows.length===0;
+   }catch(e){if(generation===studentHistoryGeneration){$("ceStudentHistoryRows").innerHTML="";$("ceStudentHistoryStatus").textContent=e.message||"Không thể tải lịch sử.";}}
  }
  function renderAdminRounds(){
    const s=summarizeAdminRounds(rounds);
@@ -176,12 +215,20 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
  $("ceDemo").hidden=!demo;
  $("ceBack").href=role==="admin"?"/?login=1":"/hoc-vien.html";
  $("ceSubtitle").textContent=role==="admin"?"Theo dõi kết quả, xem lại bài đã nộp và giao đợt kiểm tra.":"Xem thống kê, lịch sử và bài kiểm tra được giao.";
- $("ceRefresh").onclick=refresh;
+ $("ceRefresh").onclick=async()=>{await refresh();if(role==="admin"&&adminTab==="students")void loadStudentStats();};
  $("ceCourse").onchange=renderStudents;$("ceLicense").onchange=renderStudents;$("ceSearch").oninput=renderStudents;
  $("ceStudents").onchange=e=>{const id=e.target.dataset.student;if(!id)return;e.target.checked?selected.add(id):selected.delete(id);renderStudents();};
  $("ceAll").onchange=e=>{for(const s of filteredStudents().filter(s=>s.eligible))e.target.checked?selected.add(s.id):selected.delete(s.id);renderStudents();};
  $("ceClear").onclick=()=>{selected.clear();renderStudents();};$("ceRoundFilter").onchange=renderAdminRounds;$("ceRoundSearch").oninput=renderAdminRounds;
- $("ceTabStats").onclick=()=>setAdminTab("stats");$("ceTabCreate").onclick=()=>setAdminTab("create");$("ceStudentRoundSearch").oninput=renderStudentRounds;$("ceStudentRoundFilter").onchange=renderStudentRounds;
+ $("ceTabStats").onclick=()=>setAdminTab("stats");$("ceTabCreate").onclick=()=>setAdminTab("create");$("ceTabStudents").onclick=()=>setAdminTab("students");
+ $("ceByStudentSearch").oninput=()=>{studentListGeneration++;clearTimeout(studentSearchTimer);studentSearchTimer=setTimeout(()=>void loadStudentStats(true),350);};
+ $("ceByStudentCourse").onchange=$("ceByStudentLicense").onchange=()=>void loadStudentStats(true);
+ $("ceByStudentPrev").onclick=()=>{studentStatOffset=Math.max(0,studentStatOffset-20);void loadStudentStats();};$("ceByStudentNext").onclick=()=>{studentStatOffset+=20;void loadStudentStats();};
+ $("ceByStudentRows").onclick=e=>{const b=e.target.closest("[data-student-history]");if(b)void openStudentHistory(b.dataset.studentHistory);};
+ $("ceStudentHistoryPrev").onclick=()=>{studentHistoryOffset=Math.max(0,studentHistoryOffset-20);void openStudentHistory(studentHistoryId,false);};$("ceStudentHistoryNext").onclick=()=>{studentHistoryOffset+=20;void openStudentHistory(studentHistoryId,false);};
+ $("ceCloseStudentHistory").onclick=()=>$("ceStudentHistory").close();$("ceStudentHistory").addEventListener("close",()=>{studentHistoryGeneration++;studentHistoryId="";$("ceStudentHistoryRows").innerHTML="";});
+ $("ceStudentHistoryRows").onclick=e=>{if(role!=="admin"||!printRecord)return;const review=e.target.closest("[data-review-round][data-review-student]"),print=e.target.closest("[data-print-round][data-print-student]");if(review)void reviewAdmin(review.dataset.reviewRound,review.dataset.reviewStudent);else if(print){try{openCourseExamPrint(print.dataset.printRound,print.dataset.printStudent);}catch(error){$("ceStudentHistoryStatus").textContent=error.message||"Không thể mở biên bản.";}}};
+$("ceStudentRoundSearch").oninput=renderStudentRounds;$("ceStudentRoundFilter").onchange=renderStudentRounds;
  $("ceReportSearch").oninput=()=>renderReportRows(true);for(const id of ["ceReportCourse","ceReportLicense","ceReportStatus"])$(id).onchange=()=>renderReportRows(true);$("ceReportPrev").onclick=()=>{reportPage--;renderReportRows();};$("ceReportNext").onclick=()=>{reportPage++;renderReportRows();};
  $("ceReviewFilter").onchange=renderReview;$("ceCloseReview").onclick=()=>$("ceReview").close();$("ceReview").addEventListener("close",()=>{reviewGeneration++;reviewRecord=null;reviewBank=null;$("ceReviewQuestions").innerHTML="";});
  $("ceRounds").onclick=e=>{const b=e.target.closest("[data-report]");if(b)void report(b.dataset.report);};
@@ -218,7 +265,7 @@ export function mountCourseExam({call, role, printRecord=null, demo=false, getQu
  if(role==="admin"){const t=Date.now()+5*60000;$("ceOpen").value=toLocal(t);$("ceClose").value=toLocal(t+60*60000);}
  window.addEventListener("online",()=>{if(active&&!reviewing)tick();else void refresh();});
  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){if(active)tick();else void refresh();}});
- setInterval(()=>{if(document.visibilityState==="visible"&&!active&&!$("ceReport").open&&!requestId)void refresh();},30000);
+ setInterval(()=>{if(document.visibilityState==="visible"&&!active&&!$("ceReport").open&&!$("ceStudentHistory").open&&!$("ceReview").open&&!requestId)void refresh();},30000);
  void refresh();
 }
 

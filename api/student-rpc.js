@@ -13,7 +13,7 @@ const ALLOWED=new Set([
   "app_list_deleted_students","app_list_audit_logs","app_list_student_payments","app_list_attendance_records","app_admin_list_theory_progress",
   "app_list_training_hour_targets","app_student_portal","app_student_me","app_student_update_profile","app_student_logout","app_logout",
   "app_student_list_attendance","app_student_list_payments","app_list_training_sessions","app_list_training_requests","app_list_training_slots",
-  "app_list_exam_schedule_attempts","app_list_exam_profile_statuses","app_save_exam_schedule_attempt","app_save_exam_results_batch","app_course_exam","app_course_exam_print_record",
+  "app_list_exam_schedule_attempts","app_list_exam_profile_statuses","app_save_exam_schedule_attempt","app_save_exam_results_batch","app_course_exam","app_course_exam_print_record","app_course_exam_student_stats_v1",
   "app_list_notifications","app_mark_notifications_read","app_notice_v5","app_student_get_theory_progress",
   "app_student_save_exam_attempt_v2","app_public_theory_save_exam_attempt_v2",
   "app_save_push_subscription","app_disable_push_subscription","app_create_push_test_notification","app_get_push_subscription_status","app_get_push_test_status",
@@ -77,3 +77,4 @@ export default async function handler(req,res){
   try{if(fn==="app_unified_login")return await unifiedLogin(body,res);const timeoutMs=serializedBody.length>DEFAULT_MAX_BODY_CHARS?15000:8000,response=await upstream(fn,serializedBody,timeoutMs),text=await response.text();if(!response.ok)console.warn("[student-rpc] upstream rejected",{fn,status:response.status});res.status(response.status);try{return res.json(text?JSON.parse(text):null)}catch{return res.send(text)}}
   catch(error){const timeout=error?.name==="AbortError";console.error("[student-rpc] upstream unavailable",{fn,timeout});return res.status(timeout?504:502).json({error:timeout?"Upstream timeout":"Upstream unavailable"})}
 }
+
