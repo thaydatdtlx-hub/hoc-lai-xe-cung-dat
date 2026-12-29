@@ -1,3 +1,4 @@
+import {mountTelegramConnect} from "./telegram-connect.js";
 import {summarizeExamHistory,examHistoryPage} from "./exam-history.js";
 import {summarizeStudentExam,renderStudentExamProfile} from "./student-exam-profile.js";
 import "./student-exam-profile.css";
@@ -226,6 +227,7 @@ function showApp(){
   $("ownerFilter").classList.toggle("hidden",me.role!=="admin");
   $("studentOwnerWrap").classList.toggle("hidden",me.role!=="admin");
   publishAdminAssistantContext();
+  mountTelegramConnect({kind:"admin",getToken:()=>token,allowed:()=>!!token&&me?.role==="admin"&&!me?.force_change_password,anchorId:"pushNotificationStatus"});
 }
 function nextPaint(){return new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))}
 

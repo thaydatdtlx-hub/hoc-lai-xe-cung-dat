@@ -1,3 +1,4 @@
+import {mountTelegramConnect} from "./telegram-connect.js";
 import {SCHEDULE_FIELDS,parseScheduleFromNotes} from "./schedule-data.js";
 import {markNoticesRead,readNoticeIds,studentNotifications} from "./account-notifications.js";
 import {openPaymentReceipt,paymentMethodLabel} from "./payment-receipt.js";
@@ -532,6 +533,7 @@ async function boot(){
 
   student.training_sessions=[];
   renderCoreIdentity();
+  mountTelegramConnect({kind:"student",getToken:()=>token,allowed:()=>!!token&&me?.role==="student"&&!me?.force_change_password,anchorId:"studentPushNotificationStatus"});
   void courseExamHome.refresh();
   showRuntimeWarning("Hồ sơ đã khôi phục. Đang tải lịch học, học phí, điểm danh và thông báo…");
 

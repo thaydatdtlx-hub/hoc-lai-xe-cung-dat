@@ -80,18 +80,6 @@ async function rpc(fn,body){
   return data;
 }
 
-async function notifyTelegram(registration){
-  if(!registration?.id)return;
-  try{
-    await fetch("/api/telegram-notify",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({registration}),
-      keepalive:true
-    });
-  }catch{}
-}
-
 cards.forEach(card=>card.addEventListener("click",()=>setLicense(card.dataset.licenseCard)));
 document.querySelectorAll("[data-scroll-form]").forEach(button=>button.addEventListener("click",()=>$("registrationForm").scrollIntoView({behavior:"smooth",block:"start"})));
 document.querySelectorAll("[data-scroll-license]").forEach(button=>button.addEventListener("click",()=>$("hang-bang").scrollIntoView({behavior:"smooth",block:"start"})));
@@ -127,18 +115,6 @@ form.addEventListener("submit",async event=>{
       website:$("website").value
     };
     const result=await rpc("app_create_new_student_registration",{p_data:payload});
-    notifyTelegram({
-      id:result?.id,
-      registration_code:result?.registration_code,
-      full_name:payload.full_name,
-      phone:payload.phone,
-      license_class:payload.license_class,
-      area:payload.area,
-      preferred_start_date:payload.preferred_start_date,
-      preferred_contact_time:payload.preferred_contact_time,
-      consultation_channel:payload.consultation_channel,
-      note:payload.note
-    });
     $("successLicense").textContent=selectedLicense;
     $("successCode").textContent=result?.registration_code||"Đã ghi nhận";
     $("registrationFields").hidden=true;
