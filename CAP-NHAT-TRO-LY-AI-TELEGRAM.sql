@@ -157,7 +157,7 @@ begin
  select decrypted_secret into v_secret from vault.decrypted_secrets where name='telegram_dispatch_secret_v2' limit 1;
  if coalesce(length(v_secret),0)<32 then return; end if;
  if exists(select 1 from public.app_telegram_pending_v2() p where not exists(select 1 from public.app_telegram_deliveries_v2 d where d.chat_id=p.chat_id and d.notification_key=p.notification_key)) then
-  perform net.http_post(url:='https://www.hoclaixecungdat.com/api/telegram-notify',headers:=jsonb_build_object('Content-Type','application/json','Authorization','Bearer '||v_secret),body:='{}'::jsonb,timeout_milliseconds:=10000);
+  perform net.http_post(url:='https://www.hoclaixecungdat.com/api/telegram-notify',headers:=jsonb_build_object('Content-Type','application/json','Authorization','Bearer '||v_secret),body:='{}'::jsonb,timeout_milliseconds:=30000);
  end if;
 end $$;
 revoke all on function public.app_telegram_dispatch_tick_v2() from public,anon,authenticated,service_role;
