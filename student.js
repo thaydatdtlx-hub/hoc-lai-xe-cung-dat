@@ -185,13 +185,14 @@ function slotChoices(type){
   return availableSlots(type).flatMap(slot=>{
     if(slot.split_enabled&&Array.isArray(slot.segments))return slot.segments.map(segment=>({
       key:slot.id+":"+segment.index,slot,index:segment.index,start:segment.starts_at,end:segment.ends_at,minutes:segment.duration_minutes,
-      status:segment.status,available:segment.status==="available"&&!slot.student_registered&&new Date(segment.starts_at)>new Date()
+      status:segment.status,pauseReason:segment.pause_reason,available:segment.status==="available"&&!slot.student_registered&&new Date(segment.starts_at)>new Date()
     }));
     return [{key:String(slot.id),slot,index:null,start:slot.starts_at,end:slot.ends_at,minutes:slot.duration_minutes,status:Number(slot.available_count)>0?"available":"booked",available:Number(slot.available_count)>0&&!slot.student_registered&&new Date(slot.starts_at)>new Date()}];
   });
 }
 function selectedSlotChoice(){return slotChoices($("requestType").value).find(choice=>choice.key===$("requestSlot").value)}
 function choiceStatus(choice){
+  if(choice.status==="paused")return "Tạm ngưng"+(choice.pauseReason?": "+choice.pauseReason:"");
   if(choice.status==="booked"||choice.status==="pending")return "Ca học đã được đăng ký";
   if(choice.slot.student_registered)return "Bạn đã đăng ký trong ca này";
   if(choice.status==="expired"||new Date(choice.start)<=new Date())return "Đã qua giờ đăng ký";
@@ -203,7 +204,7 @@ function renderRequestSlotDetails(){
   $("submitTrainingRequest").disabled=!choice?.available;
   if(!choice){
     $("requestSlotDetails").className="request-slot-details is-empty";
-    $("requestSlotDetails").textContent=choices.length?(choices.some(c=>c.available)?"Chọn khung giờ phù hợp. Khung giờ đã đăng ký được khóa.":"Không còn khung giờ trống. Ca học đã được đăng ký hoặc đã qua giờ."):"Hiện chưa có ca học phù hợp. Vui lòng quay lại sau.";
+    $("requestSlotDetails").textContent=choices.length?(choices.some(c=>c.available)?"Chọn khung giờ phù hợp. Khung giờ đã đăng ký được khóa.":"Không còn khung giờ trống. Khung giờ có thể đã được đăng ký, tạm ngưng hoặc đã qua giờ."):"Hiện chưa có ca học phù hợp. Vui lòng quay lại sau.";
     return;
   }
   const slot=choice.slot;

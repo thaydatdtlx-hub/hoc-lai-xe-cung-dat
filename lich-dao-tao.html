@@ -17,7 +17,7 @@
   <link rel="icon" href="/app-icon-192.png" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon-180.png">
   <title>Lịch đào tạo · HỌC LÁI XE CÙNG ĐẠT</title>
-  <link rel="stylesheet" href="/schedule.css?v=balanced-icons-20261127">
+  <link rel="stylesheet" href="/schedule.css?v=practice-pauses-20270102">
   <link rel="stylesheet" href="/contact-footer.css?v=1">
   <link rel="stylesheet" href="/professional.css?v=15">
   <link rel="stylesheet" href="/mobile-viewport-lock.css?v=3">
@@ -166,15 +166,10 @@
           <input id="slotStartsAt" type="datetime-local" required>
         </label>
         <label>Thời lượng khung giờ
-          <select id="slotDuration" required>
-            <option value="60">60 phút</option>
-            <option value="90">90 phút</option>
-            <option value="120" selected>120 phút</option>
-            <option value="180">180 phút</option>
-            <option value="240">240 phút</option>
-          </select>
+          <input id="slotDuration" type="number" min="30" max="720" step="1" value="120" inputmode="numeric" required aria-describedby="slotDurationHelp">
+          <small id="slotDurationHelp">Nhập tổng số phút (30–720), ví dụ 150 hoặc 600.</small>
         </label>
-        <label>Số học viên tối đa
+        <label>Số khung giờ (trước khi tạm ngưng)
           <input id="slotCapacity" type="number" min="1" max="100" value="1" required>
         </label>
         <label>Giáo viên phụ trách
@@ -197,6 +192,10 @@
           <textarea id="slotNote" rows="3" placeholder="Nội dung cần học viên chuẩn bị…"></textarea>
         </label>
       </div>
+      <section id="slotPauseSection" class="slot-pause-section" aria-labelledby="slotPauseTitle">
+        <div class="slot-pause-heading"><div><h3 id="slotPauseTitle">Khung giờ tạm ngưng</h3><p>Học viên không thể đăng ký khung giờ giao với khoảng tạm ngưng.</p></div><button id="addSlotPause" type="button">+ Thêm khoảng nghỉ</button></div>
+        <div id="slotPauseList"></div>
+      </section>
       <section class="slot-audience" aria-labelledby="slotAudienceTitle">
         <div class="slot-audience-heading"><div><h3 id="slotAudienceTitle">Học viên được phép đăng ký</h3><p>Chọn người được đăng ký, không phải xếp lịch chính thức.</p></div><strong id="slotAudienceCount" aria-live="polite">Đã chọn 0 học viên</strong></div>
         <label>Phạm vi đăng ký<select id="slotAudienceMode"><option value="selected">Chỉ học viên được lựa chọn</option><option value="all">Tất cả học viên phù hợp</option></select></label>
@@ -273,6 +272,6 @@
 
   <div id="loading" class="loading hidden" role="status" aria-live="polite">Đang xử lý…</div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/schedule.js?v=missing-exam-20261203"></script>
+  <script type="module" src="/schedule.js?v=practice-pauses-20270102"></script>
 </body>
 </html>
