@@ -83,14 +83,42 @@ export function splitTrainingMinutes(duration,capacity){
   if(!Number.isInteger(duration)||!Number.isInteger(capacity)||capacity<1||capacity>100||duration<capacity*15)return [];
   return Array.from({length:capacity},(_,i)=>({offset:Math.floor(i*duration/capacity),minutes:Math.floor((i+1)*duration/capacity)-Math.floor(i*duration/capacity)}));
 }
+// Pause offsets are minutes from the start of the training window.
+function readSlotPauses(){
+  const base=new Date($("slotStartsAt").value).getTime(),duration=Number($("slotDuration").value);
+  const ranges=[...$("slotPauseList").querySelectorAll(".slot-pause-row")].map(row=>{
+    const [start,end,reason]=row.querySelectorAll("input");
+    return {start:(new Date(start.value).getTime()-base)/60000,end:(new Date(end.value).getTime()-base)/60000,reason:reason.value.trim()||"Tạm ngưng"};
+  }).sort((a,b)=>a.start-b.start);
+  if(ranges.some((r,i)=>!Number.isInteger(r.start)||!Number.isInteger(r.end)||r.start<0||r.end>duration||r.end<=r.start||(i>0&&r.start<ranges[i-1].end)))throw Error("Khoảng tạm ngưng phải nằm trong ca, có giờ kết thúc sau giờ bắt đầu và không chồng nhau.");
+  return ranges;
+}
+function addSlotPauseRow(range=null){
+  if($("slotPauseList").children.length>=30){$("slotError").textContent="Tối đa 30 khoảng tạm ngưng.";return}
+  const row=document.createElement("div");row.className="slot-pause-row";
+  row.innerHTML='<label>Bắt đầu<input type="datetime-local" required></label><label>Kết thúc<input type="datetime-local" required></label><label>Lý do<input type="text" maxlength="120" placeholder="Nghỉ trưa, xe gặp sự cố…"></label><button type="button" aria-label="Xóa khoảng tạm ngưng">Xóa</button>';
+  const [start,end,reason]=row.querySelectorAll("input");
+  const base=new Date($("slotStartsAt").value).getTime();
+  if(Number.isFinite(base)){
+    const from=range?.start??0,to=range?.end??Math.min(Number($("slotDuration").value)||30,60);
+    start.value=toDatetimeLocal(new Date(base+from*60000));end.value=toDatetimeLocal(new Date(base+to*60000));
+  }
+  reason.value=range?.reason||"";
+  row.querySelector("button").onclick=()=>{row.remove();renderSlotTimePreview()};
+  row.addEventListener("input",renderSlotTimePreview);$("slotPauseList").append(row);
+  renderSlotTimePreview();
+}
+function pauseReason(ranges,segment){return ranges.filter(r=>r.start<segment.offset+segment.minutes&&r.end>segment.offset).map(r=>r.reason).join(" · ")}
 function renderSlotTimePreview(){
-  const startsAt=$("slotStartsAt").value,duration=Number($("slotDuration").value)||120,capacity=Number($("slotCapacity").value);
+  const startsAt=$("slotStartsAt").value,duration=Number($("slotDuration").value),capacity=Number($("slotCapacity").value);
   const slot=trainingSlots.find(item=>String(item.id)===String($("trainingSlotId").value));
-  const segments=splitTrainingMinutes(duration,capacity);
+  const segments=duration>=30&&duration<=720?splitTrainingMinutes(duration,capacity):[];
   if(!startsAt){$("slotTimePreview").textContent="Khung giờ sẽ hiển thị sau khi chọn ngày, giờ bắt đầu và thời lượng.";return}
   if(slot?.split_enabled===false){$("slotTimePreview").textContent="Ca cũ giữ nguyên lịch đã đăng ký.";return}
-  if(!segments.length){$("slotTimePreview").textContent="Mỗi khung giờ học phải có ít nhất 15 phút.";return}
-  $("slotTimePreview").innerHTML=`<strong>Tự chia ${segments.length} khung giờ · mỗi học viên chọn 1 khung</strong><div class="slot-segment-grid">${segments.map((segment,index)=>`<span><b>${index+1}. ${esc(formatTimeRange(new Date(new Date(startsAt).getTime()+segment.offset*60000),segment.minutes))}</b><small>${esc(formatDuration(segment.minutes))}</small></span>`).join("")}</div>`;
+  if(!segments.length){$("slotTimePreview").textContent="Nhập thời lượng 30–720 phút; mỗi khung giờ học phải có ít nhất 15 phút.";return}
+  let ranges;try{ranges=readSlotPauses()}catch(error){$("slotTimePreview").textContent=error.message;return}
+  const paused=segments.filter(s=>pauseReason(ranges,s)).length;
+  $("slotTimePreview").innerHTML=`<strong>${segments.length-paused} khung được đăng ký · ${paused} khung tạm ngưng</strong><div class="slot-segment-grid">${segments.map(segment=>{const reason=pauseReason(ranges,segment);return `<span class="${reason?"slot-segment-paused":""}"><b>${esc(formatTimeRange(new Date(new Date(startsAt).getTime()+segment.offset*60000),segment.minutes))}</b><small>${reason?"Tạm ngưng: "+esc(reason):esc(formatDuration(segment.minutes))}</small></span>`}).join("")}</div>`;
 }
 function dateParts(value){
   const date=new Date(value);
@@ -291,11 +319,11 @@ function slotStatusLabel(status){
 }
 function renderTrainingSlots(){
   if(me.role!=="admin")return;
-  const openSlots=trainingSlots.filter(slot=>slot.status==="open"&&new Date(slot.starts_at)>new Date());
+  const openSlots=trainingSlots.filter(slot=>slot.status==="open"&&Number(slot.available_count)>0&&new Date(slot.ends_at||slot.starts_at)>new Date());
   $("openSlotCount").textContent=`${openSlots.length} ca đang mở`;
   $("trainingSlotList").innerHTML=trainingSlots.length?trainingSlots.map(slot=>{
     const field=SCHEDULE_FIELDS.find(item=>item.key===slot.session_type)||{icon:"▣",label:"Buổi thực hành"};
-    const booked=Number(slot.booked_count)||0,capacity=Math.max(1,Number(slot.capacity)||1),percent=Math.min(100,Math.round(booked/capacity*100));
+    const booked=Number(slot.booked_count)||0,paused=slot.segments?.filter(s=>s.status==="paused").length||0,capacity=Math.max(0,Number(slot.capacity||1)-paused),percent=capacity?Math.min(100,Math.round(booked/capacity*100)):0;
     return `<article class="training-slot-card ${slot.status!=="open"?"is-closed":""}">
       <div class="training-slot-head">
         <div><span>${field.icon}</span><div><small>${esc(formatDate(slot.starts_at))} · ${esc(formatTimeRange(slot.starts_at,slot.duration_minutes))}</small><strong>${esc(field.label)}</strong></div></div>
@@ -312,7 +340,7 @@ function renderTrainingSlots(){
         const session=trainingSessions.find(s=>String(s.slot_id)===String(slot.id)&&s.slot_segment_index===segment.index);
         const request=trainingRequests.find(r=>String(r.slot_id)===String(slot.id)&&r.slot_segment_index===segment.index&&r.status==="pending");
         const person=students.find(s=>String(s.id)===String(session?.student_id||request?.student_id));
-        const label=segment.status==="booked"?"Đã duyệt":segment.status==="pending"?"Chờ duyệt":segment.status==="available"?"Còn trống":segment.status==="expired"?"Đã qua giờ":"Đã đóng";
+        const label=segment.status==="booked"?"Đã duyệt":segment.status==="pending"?"Chờ duyệt":segment.status==="available"?"Còn trống":segment.status==="expired"?"Đã qua giờ":segment.status==="paused"?"Tạm ngưng"+(segment.pause_reason?": "+segment.pause_reason:""):"Đã đóng";
         return `<span class="slot-segment-${esc(segment.status)}"><b>${esc(formatTimeRange(segment.starts_at,segment.duration_minutes))}</b><small>${esc(label)}${person?" · "+esc(person.name):""}</small></span>`;
       }).join("")}</div>`:""}
       <p class="slot-audience-summary">${Array.isArray(slot.allowed_student_ids)?`Chỉ ${slot.allowed_student_ids.length} học viên được đăng ký`:"Tất cả học viên phù hợp được đăng ký"}</p>
@@ -377,6 +405,9 @@ function openSlotEditor(slotId=""){
   $("slotLocation").value=slot?.location||"";
   $("slotStatus").value=slot?.status||"open";
   $("slotNote").value=slot?.note||"";
+  $("slotPauseList").replaceChildren();
+  $("slotPauseSection").classList.toggle("hidden",slot?.split_enabled===false);
+  for(const range of (slot?.paused_ranges||[]))addSlotPauseRow(range);
   renderSlotTimePreview();
   $("slotDialogTitle").textContent=slot?"Sửa ca học thực hành":"Tạo ca học thực hành";
   $("saveSlotBtn").textContent=slot?"Lưu thay đổi":"Tạo ca học";
@@ -575,11 +606,12 @@ $("slotForm").onsubmit=async event=>{
   const editingSlot=trainingSlots.find(s=>String(s.id)===String($("trainingSlotId").value));
   if(editingSlot?.status==="cancelled")return $("slotError").textContent="Ca đã hủy. Vui lòng tạo ca mới hoặc xóa ca cũ.";
   if(editingSlot?.split_enabled!==false&&!splitTrainingMinutes(Number($("slotDuration").value),Number($("slotCapacity").value)).length)return $("slotError").textContent="Mỗi khung giờ học phải có ít nhất 15 phút.";
+  let pauses;try{pauses=readSlotPauses()}catch(error){return $("slotError").textContent=error.message}
   const allowedIds=$("slotAudienceMode").value==="all"?null:[...slotSelectedStudentIds];
   if(allowedIds!==null&&!allowedIds.length)return $("slotError").textContent="Vui lòng chọn ít nhất một học viên hoặc mở đăng ký cho tất cả học viên phù hợp.";
   $("saveSlotBtn").disabled=true;busy(true);
   try{
-    const savedSlotId=await rpc("app_admin_save_training_slot_audience",{
+    const savedSlotId=await rpc("app_admin_save_training_slot_pauses",{
       p_token:token,
       p_slot_id:$("trainingSlotId").value||null,
       p_session_type:$("slotType").value,
@@ -591,7 +623,8 @@ $("slotForm").onsubmit=async event=>{
       p_capacity:Number($("slotCapacity").value),
       p_note:$("slotNote").value.trim(),
       p_status:$("slotStatus").value,
-      p_allowed_student_ids:allowedIds
+      p_allowed_student_ids:allowedIds,
+      p_paused_ranges:pauses
     });
     await recordAudit("schedule_changed","training_slot",savedSlotId||$("trainingSlotId").value||"",$("slotLocation").value.trim()||"Ca học",{operation:$("trainingSlotId").value?"updated":"created",session_type:$("slotType").value,starts_at:new Date(startsAt).toISOString()});
     await Promise.all([loadTrainingSlots(),loadTrainingSessions(),loadTrainingRequests()]);
@@ -614,7 +647,8 @@ $("slotAudienceList").onchange=event=>{
   $("slotAudienceClear").disabled=!slotSelectedStudentIds.size;
 };
 $("slotStartsAt").oninput=renderSlotTimePreview;
-$("slotDuration").onchange=renderSlotTimePreview;
+$("slotDuration").oninput=renderSlotTimePreview;
+$("addSlotPause").onclick=()=>{if(!$("slotStartsAt").value){$("slotError").textContent="Vui lòng chọn ngày và giờ bắt đầu trước.";return}addSlotPauseRow()};
 $("slotCapacity").oninput=renderSlotTimePreview;
 
 // The confirmation snapshot is checked again inside the locked server transaction.

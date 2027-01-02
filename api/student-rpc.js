@@ -5,6 +5,7 @@ const LARGE_BODY_LIMITS=new Map([
   ["app_save_student",1200000],
   ["app_student_update_profile",1000000],
   ["app_admin_save_training_slot_audience",200000],
+  ["app_admin_save_training_slot_pauses",200000],
   ["app_save_exam_results_batch",100000]
 ]);
 const ALLOWED=new Set([
@@ -19,7 +20,7 @@ const ALLOWED=new Set([
   "app_save_push_subscription","app_disable_push_subscription","app_create_push_test_notification","app_get_push_subscription_status","app_get_push_test_status",
   "app_student_cancel_training_request","app_student_create_training_request","app_student_create_training_request_slot","app_student_create_training_request_segment","app_student_change_password",
   "app_record_audit","app_save_student","app_admin_set_student_tuition_total","app_admin_save_student_schedule","app_admin_save_training_session",
-  "app_admin_delete_training_session","app_admin_save_training_slot","app_admin_save_training_slot_audience","app_admin_delete_training_slot","app_admin_remove_training_slot","app_admin_review_training_request","app_admin_review_training_request_slot"
+  "app_admin_delete_training_session","app_admin_save_training_slot","app_admin_save_training_slot_audience","app_admin_save_training_slot_pauses","app_admin_delete_training_slot","app_admin_remove_training_slot","app_admin_review_training_request","app_admin_review_training_request_slot"
 ]);
 async function upstream(fn,serializedBody,timeoutMs=8000){
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeoutMs);
