@@ -133,7 +133,7 @@ function renderCoreStudentProfile(payload){
     ["★","Thi sát hạch",student.exam_status||"Chưa thi sát hạch"]
   ];
   const progressNode=document.getElementById("studentProgress");
-  if(progressNode)progressNode.innerHTML=progress.map(([icon,label,status])=>`<article class="progress-card"><span>${icon}</span><div><small>${escapeHtml(label)}</small><strong>${escapeHtml(status)}</strong></div><i></i></article>`).join("");
+  if(progressNode)progressNode.innerHTML=progress.map(([icon,label,status])=>`<article class="progress-card${label==="Hồ sơ"&&String(status).trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d")==="da nop ho so"?" done":""}"><span>${icon}</span><div><small>${escapeHtml(label)}</small><strong>${escapeHtml(status)}</strong></div><i></i></article>`).join("");
 
   const profile=[
     ["Ngày sinh",formatDate(student.date_of_birth)],

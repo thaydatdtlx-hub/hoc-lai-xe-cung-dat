@@ -49,8 +49,10 @@ function date(value,withTime=false){
 }
 function dateRange(start,end){return start&&end?`${date(start)} – ${date(end)}`:""}
 function toast(message){$("studentToast").textContent=message;$("studentToast").classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>$("studentToast").classList.remove("show"),2800)}
-function progressTone(value){
+function progressTone(value,label=""){
   const status=normalize(value);
+  // Hồ sơ chỉ hoàn thành khi đã nộp; ghi nhận hoặc thiếu hồ sơ vẫn đang chờ.
+  if(label==="Hồ sơ")return status==="da nop ho so"?"done":"pending";
   if(status.includes("thi rot"))return"fail";
   if(status.includes("dang"))return"doing";
   if(status.includes("da hoan thanh")||status==="da dau"||status.includes("da nhan bang"))return"done";
@@ -320,7 +322,7 @@ function renderPortal(){
     ["✓","Thi tốt nghiệp",student.graduation_status||"Chưa hoàn thành",""],
     ["★","Thi sát hạch",student.exam_status||"Chưa thi sát hạch",""]
   ].filter(([,label])=>!motorcycle||label==="Hồ sơ"||label==="Thi sát hạch");
-  $("studentProgress").innerHTML=progress.map(([icon,label,status,detail])=>`<article class="progress-card ${progressTone(status)}"><span>${icon}</span><div><small>${esc(label)}</small><strong>${esc(status)}</strong>${detail?`<em>${esc(detail)}</em>`:""}</div><i></i></article>`).join("");
+  $("studentProgress").innerHTML=progress.map(([icon,label,status,detail])=>`<article class="progress-card ${progressTone(status,label)}"><span>${icon}</span><div><small>${esc(label)}</small><strong>${esc(status)}</strong>${detail?`<em>${esc(detail)}</em>`:""}</div><i></i></article>`).join("");
 
   const profile=[
     ["Ngày sinh",date(student.date_of_birth)],
