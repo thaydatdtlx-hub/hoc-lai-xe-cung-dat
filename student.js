@@ -409,9 +409,28 @@ function notificationCategory(notice){
   return"general";
 }
 function noticeTime(notice){return notice.event_at||notice.created_at?date(notice.event_at||notice.created_at,true):""}
+function renderPracticeInvitations(local){
+  const panel=$("practiceInvitationHome"),list=$("practiceInvitationList");
+  if(!panel||!list)return;
+  const invitations=me?.role==="student"&&!me.force_change_password?local.filter(n=>n.id.startsWith("training-slot-invite:")):[];
+  panel.classList.toggle("hidden",!invitations.length);
+  list.innerHTML=invitations.map(notice=>{
+    const slot=trainingSlots.find(s=>notice.id==="training-slot-invite:"+s.id);
+    if(!slot)return "";
+    return `<article class="practice-invitation-card"><div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p><small>${Number(slot.available_count)||0} khung giờ còn trống</small></div><button type="button" data-invited-slot="${esc(slot.id)}">Đăng ký ca học</button></article>`;
+  }).join("");
+}
+$("practiceInvitationList")?.addEventListener("click",event=>{
+  const button=event.target.closest("[data-invited-slot]");
+  if(!button||me?.force_change_password)return;
+  const slot=trainingSlots.find(s=>String(s.id)===button.dataset.invitedSlot&&s.status==="open"&&!s.student_registered&&Number(s.available_count)>0);
+  if(!slot){toast("Ca học không còn khung giờ trống.");return}
+  openTrainingRequest(slot.session_type,String(slot.id));
+});
 function renderStudentNotifications(){
   const local=studentNotifications(student,trainingSlots),serverKeys=new Set(serverNotices.map(notice=>`${notice.title}|${notice.body}`)),serverIds=new Set(serverNotices.map(notice=>notice.key).filter(Boolean));
   studentNotices=[...noticeV5.list(),...serverNotices,...local.filter(notice=>!serverIds.has(notice.id)&&!serverKeys.has(`${notice.title}|${notice.body}`))];
+  renderPracticeInvitations(local);
   const read=readNoticeIds(me),unread=studentNotices.filter(notice=>!isNoticeRead(notice,read)).length;
   const query=normalize($("studentNotificationSearch").value),source=studentNotificationFilter==="history"?noticeV5.list(true):studentNotices,visible=source.filter(notice=>(studentNotificationFilter==="all"||studentNotificationFilter==="history"||notificationCategory(notice)===studentNotificationFilter)&&(!query||normalize(`${notice.title} ${notice.body} ${notice.manual?.place||""} ${notice.manual?.address||""}`).includes(query)));
   $("studentNotificationBadge").textContent=unread;$("studentNotificationBadge").classList.toggle("hidden",unread===0);
@@ -422,7 +441,7 @@ function renderStudentNotifications(){
   $("studentNotificationList").innerHTML=visible.length?visible.map(notice=>`
     <article class="notification-item tone-${esc(notice.tone||"blue")} ${isNoticeRead(notice,read)?"is-read":""}">
       <span class="notification-icon">${esc(notice.icon||"•")}</span>
-      <div><div class="notification-item-meta"><span>${esc(notificationCategoryLabels[notificationCategory(notice)]||"Hệ thống")}</span>${noticeTime(notice)?`<time>${esc(noticeTime(notice))}</time>`:""}${!isNoticeRead(notice,read)?"<b>Mới</b>":""}</div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p>${notice.manual_id?`<div>${notice.pending_ack?'<span class="hv5-bell-pending">Cần xác nhận</span>':notice.ack_at?'<span class="hv5-bell-ok">Đã xác nhận</span>':""} ${notice.manual?.reminded&&!notice.ack_at?'<span class="hv5-bell-pending"> · Đã nhắc lại</span>':""}</div><button type="button" class="hv5-bell-open" data-hv5-open="${esc(notice.manual_id)}">Xem thông báo</button>`:`<button type="button" class="hv5-bell-open" data-legacy-notice="${esc(notice.id)}">Xem thông báo</button>`}${notice.href?`<a href="${esc(notice.href)}">${esc(notice.action||"Xem chi tiết")} →</a>`:""}</div>
+      <div><div class="notification-item-meta"><span>${esc(notificationCategoryLabels[notificationCategory(notice)]||"Hệ thống")}</span>${noticeTime(notice)?`<time>${esc(noticeTime(notice))}</time>`:""}${!isNoticeRead(notice,read)?"<b>Mới</b>":""}</div><strong>${esc(notice.title)}</strong><p>${esc(notice.body)}</p>${notice.manual_id?`<div>${notice.pending_ack?'<span class="hv5-bell-pending">Cần xác nhận</span>':notice.ack_at?'<span class="hv5-bell-ok">Đã xác nhận</span>':""} ${notice.manual?.reminded&&!notice.ack_at?'<span class="hv5-bell-pending"> · Đã nhắc lại</span>':""}</div><button type="button" class="hv5-bell-open" data-hv5-open="${esc(notice.manual_id)}">Xem thông báo</button>`:`<button type="button" class="hv5-bell-open" data-legacy-notice="${esc(notice.id)}">Xem thông báo</button>`}${notice.href?`<a href="${esc(notice.href)}">${esc(notice.action||notice.action_label||"Xem chi tiết")} →</a>`:""}</div>
     </article>`).join(""):`<div class="notification-empty"><span>🔔</span><strong>Chưa có thông báo</strong><p>Các cập nhật của trung tâm sẽ hiển thị tại đây.</p></div>`;
 }
 $("studentNotificationList").addEventListener("click",event=>{const button=event.target.closest("[data-hv5-open]");if(button){void noticeV5.openById(button.dataset.hv5Open);return}const legacy=event.target.closest("[data-legacy-notice]");if(legacy)openLegacyNotice(studentNotices.find(n=>n.id===legacy.dataset.legacyNotice&&!n.manual_id))});

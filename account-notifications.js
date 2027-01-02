@@ -114,9 +114,12 @@ export function studentNotifications(student,trainingSlots=[]){
     const time=new Intl.DateTimeFormat("vi-VN",{hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZone:"Asia/Ho_Chi_Minh"});
     const day=new Intl.DateTimeFormat("vi-VN",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"Asia/Ho_Chi_Minh"});
     const startDate=new Date(slot.starts_at),startDay=day.format(startDate),endDay=day.format(end);
+    const paused=(Array.isArray(slot.segments)?slot.segments:[]).filter(segment=>segment.status==="paused");
+    const pausedDetails=paused.slice(0,3).map(segment=>time.format(new Date(segment.starts_at))+" – "+time.format(new Date(segment.ends_at))+" ("+String(segment.pause_reason||"Tạm ngưng").slice(0,60)+")").join("; ");
+    const pauseSummary=paused.length?" · Tạm ngưng: "+pausedDetails+(paused.length>3?" và "+(paused.length-3)+" khung khác":""):"";
     notices.push({
       id:`training-slot-invite:${slot.id}`,category:"schedule",tone:"blue",icon:"📅",title:`Mời đăng ký: ${label}`,
-      body:`Ngày ${startDay} · ${time.format(startDate)} – ${time.format(end)}${startDay!==endDay?" ngày "+endDay:""}${slot.location?" · Địa điểm: "+slot.location:""}. Vui lòng chọn khung giờ còn trống và gửi yêu cầu đăng ký.`,
+      body:`Ngày ${startDay} · ${time.format(startDate)} – ${time.format(end)}${startDay!==endDay?" ngày "+endDay:""}${slot.location?" · Địa điểm: "+slot.location:""}${slot.instructor_name?" · Giáo viên: "+slot.instructor_name:""}${pauseSummary}. Vui lòng chọn khung giờ còn trống và gửi yêu cầu đăng ký.`,
       href:`/hoc-vien.html?training_slot=${encodeURIComponent(slot.id)}#trainingBooking`,action:"Đăng ký ngay"
     });
   }

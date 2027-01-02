@@ -1,9 +1,9 @@
--- Extend practical training windows without modifying existing bookings.
+-- Practical training window pauses and targeted invitations.
+-- Existing slots get an empty pause list; no existing schedule or booking is changed.
 alter table public.training_slots add column if not exists paused_ranges jsonb not null default '[]'::jsonb;
 alter table public.training_slots drop constraint if exists training_slots_duration_minutes_check;
 alter table public.training_slots add constraint training_slots_duration_minutes_check check (duration_minutes between 30 and 720);
 
--- A segment is blocked if it intersects any paused minute range.
 create or replace function private.app_training_slot_pause_reason(p_slot_id uuid,p_index integer)
 returns text language sql stable set search_path to 'public','pg_temp' as $$
   select string_agg(r->>'reason',' · ' order by (r->>'start')::integer)
@@ -549,6 +549,69 @@ end;
 $function$
 ;
 
+CREATE OR REPLACE FUNCTION private.app_send_training_slot_invites(p_slot_id uuid)
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_slot public.training_slots;
+  v_count integer;
+  v_title text;
+  v_body text;
+  v_paused text;
+  v_paused_count integer;
+begin
+  select * into v_slot from public.training_slots where id=p_slot_id;
+  if not found or v_slot.status<>'open' or v_slot.starts_at+make_interval(mins=>v_slot.duration_minutes)<=now() then return 0; end if;
+  if v_slot.split_enabled then
+    if not exists(select 1 from jsonb_array_elements(private.app_training_slot_segments(p_slot_id)) item where item->>'status'='available') then return 0; end if;
+  else
+    if v_slot.starts_at<=now() or
+      (select count(*) from public.student_training_sessions where slot_id=p_slot_id)
+      +(select count(*) from public.student_training_requests where slot_id=p_slot_id and status='pending')>=v_slot.capacity then return 0; end if;
+  end if;
+  -- Include blocked segment times (not merely the raw pause interval), and
+  -- keep the notification compact; the registration screen lists every segment.
+  with paused as (
+    select item,row_number() over(order by (item->>'index')::integer) as rn
+    from jsonb_array_elements(private.app_training_slot_segments(p_slot_id)) item
+    where item->>'status'='paused'
+  )
+  select count(*)::integer,
+    string_agg(to_char((item->>'starts_at')::timestamptz at time zone 'Asia/Ho_Chi_Minh','HH24:MI')||' – '||
+      to_char((item->>'ends_at')::timestamptz at time zone 'Asia/Ho_Chi_Minh','HH24:MI')||
+      ' ('||left(coalesce(item->>'pause_reason','Tạm ngưng'),60)||')', '; ' order by rn) filter (where rn<=3)
+  into v_paused_count,v_paused from paused;
+  v_title := 'Mời đăng ký: '||public.app_schedule_label(v_slot.session_type);
+  v_body := 'Ngày '||to_char(v_slot.starts_at at time zone 'Asia/Ho_Chi_Minh','DD/MM/YYYY')||
+    ' · '||to_char(v_slot.starts_at at time zone 'Asia/Ho_Chi_Minh','HH24:MI')||
+    ' – '||to_char((v_slot.starts_at+make_interval(mins=>v_slot.duration_minutes)) at time zone 'Asia/Ho_Chi_Minh','HH24:MI')||
+    case when (v_slot.starts_at at time zone 'Asia/Ho_Chi_Minh')::date <> ((v_slot.starts_at+make_interval(mins=>v_slot.duration_minutes)) at time zone 'Asia/Ho_Chi_Minh')::date then ' ngày '||to_char((v_slot.starts_at+make_interval(mins=>v_slot.duration_minutes)) at time zone 'Asia/Ho_Chi_Minh','DD/MM/YYYY') else '' end||
+    case when v_slot.location<>'' then ' · Địa điểm: '||v_slot.location else '' end||
+    case when v_slot.instructor_name<>'' then ' · Giáo viên: '||v_slot.instructor_name else '' end||
+    case when v_paused_count>0 then ' · Tạm ngưng: '||coalesce(v_paused,'')||
+      case when v_paused_count>3 then ' và '||(v_paused_count-3)::text||' khung khác' else '' end else '' end||
+    '. Vui lòng chọn khung giờ còn trống và gửi yêu cầu đăng ký.';
+  insert into public.app_notifications(recipient_kind,recipient_id,notification_key,category,tone,icon,title,body,href,action_label,event_at)
+  select 'student',a.id,'training-slot-invite:'||v_slot.id::text,'schedule','blue','📅',v_title,v_body,
+    '/hoc-vien.html?training_slot='||v_slot.id::text||'#trainingBooking','Đăng ký ngay',v_slot.starts_at
+  from public.app_student_accounts a join public.students s on s.id::text=a.student_id
+  where a.active and a.account_type='student' and s.deleted_at is null
+    and not private.app_is_motorcycle_license(s.license_class) and nullif(btrim(s.license_class),'') is not null
+    and (v_slot.allowed_student_ids is null or s.id=any(v_slot.allowed_student_ids))
+    and not exists(select 1 from public.student_training_requests r where r.slot_id=v_slot.id and r.student_id=s.id and r.status='pending')
+    and not exists(select 1 from public.student_training_sessions session where session.slot_id=v_slot.id and session.student_id=s.id)
+  on conflict(recipient_kind,recipient_id,notification_key) do update
+  set title=excluded.title,body=excluded.body,event_at=excluded.event_at,href=excluded.href,action_label=excluded.action_label
+  where (app_notifications.title,app_notifications.body,app_notifications.event_at,app_notifications.href,app_notifications.action_label)
+    is distinct from (excluded.title,excluded.body,excluded.event_at,excluded.href,excluded.action_label);
+  get diagnostics v_count=row_count;
+  return v_count;
+end;
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.app_admin_save_training_slot_pauses(p_token text, p_slot_id text, p_session_type text, p_starts_at text, p_duration_minutes integer, p_location text, p_instructor_name text, p_vehicle_plate text, p_capacity integer, p_note text, p_status text, p_allowed_student_ids uuid[], p_paused_ranges jsonb)
  RETURNS text
  LANGUAGE plpgsql
@@ -564,94 +627,19 @@ declare
   v_from integer;
   v_to integer;
   v_duration integer := coalesce(p_duration_minutes,120);
-  v_capacity integer := coalesce(p_capacity,1);
   v_ranges jsonb := coalesce(p_paused_ranges,'[]'::jsonb);
 begin
   perform public.app_require_admin(p_token);
-  if jsonb_typeof(v_ranges) <> 'array' or jsonb_array_length(v_ranges)>30 then
-    raise exception 'Khoảng tạm ngưng phải là danh sách tối đa 30 khoảng.';
+  if jsonb_typeof(v_ranges) is distinct from 'array' then
+    raise exception 'Khoảng tạm ngưng phải là danh sách.';
   end if;
-  -- Validate primitive JSON values before numeric casts.
+  if jsonb_array_length(v_ranges)>30 then
+    raise exception 'Tối đa 30 khoảng tạm ngưng.';
+  end if;
   for v_range in select value from jsonb_array_elements(v_ranges) loop
     if jsonb_typeof(v_range) is distinct from 'object'
-      or coalesce(v_range->>'start','') !~ '^[0-9]{1,4}
-    if cardinality(p_allowed_student_ids) = 0 then
-      raise exception 'Vui lòng chọn ít nhất một học viên hoặc mở đăng ký cho tất cả học viên phù hợp.';
-    end if;
-    if exists (select 1 from unnest(p_allowed_student_ids) as selected(id) where not exists (select 1 from public.students s where s.id = selected.id and s.deleted_at is null and not private.app_is_motorcycle_license(s.license_class) and nullif(btrim(s.license_class),'') is not null)) then
-      raise exception 'Danh sách có học viên không phù hợp hoặc không còn hồ sơ.';
-    end if;
-    select array_agg(distinct selected.id order by selected.id) into v_ids from unnest(p_allowed_student_ids) as selected(id);
-  end if;
-
-  -- Serialize edits with the existing registration/approval row lock.
-  if nullif(btrim(coalesce(p_slot_id,'')), '') is not null then
-    select * into v_old from public.training_slots where id = btrim(p_slot_id)::uuid for update;
-    if not found then raise exception 'Không tìm thấy ca học.'; end if;
-    if not v_old.split_enabled and jsonb_array_length(v_ranges)>0 then
-      raise exception 'Ca cũ không chia khung giờ. Vui lòng tạo ca mới để sử dụng khoảng tạm ngưng.';
-    end if;
-    -- Clear only within this same locked transaction; the new validated ranges
-    -- are restored below, and any error rolls back every change.
-    if jsonb_array_length(v_old.paused_ranges)>0 then
-      update public.training_slots set paused_ranges='[]'::jsonb where id=v_old.id;
-    end if;
-  end if;
-  v_id := public.app_admin_save_training_slot(p_token,p_slot_id,p_session_type,p_starts_at,
-    p_duration_minutes,p_location,p_instructor_name,p_vehicle_plate,p_capacity,p_note,p_status)::uuid;
-  if v_ids is not null and exists (
-    select 1 from public.student_training_requests r
-    where r.slot_id = v_id and r.status = 'pending' and not (r.student_id = any(v_ids))
-  ) then
-    raise exception 'Có học viên đang chờ duyệt bị bỏ khỏi danh sách. Vui lòng xử lý yêu cầu trước khi bỏ quyền đăng ký.';
-  end if;
-  update public.training_slots set allowed_student_ids = v_ids, paused_ranges=v_ranges where id = v_id;
-  if exists (
-    select 1 from public.student_training_requests r
-    where r.slot_id=v_id and r.status='pending'
-      and private.app_training_slot_pause_reason(v_id,r.slot_segment_index) is not null
-  ) or exists (
-    select 1 from public.student_training_sessions s
-    where s.slot_id=v_id
-      and private.app_training_slot_pause_reason(v_id,s.slot_segment_index) is not null
-  ) then
-    raise exception 'Khoảng tạm ngưng trùng khung đã có học viên đăng ký hoặc được duyệt. Vui lòng xử lý lịch của học viên trước.';
-  end if;
-  -- Send only after final audience is saved, never while a newly inserted slot is unrestricted.
-  perform private.app_send_training_slot_invites(v_id);
-  return v_id::text;
-end;
-$function$
-
-      or coalesce(v_range->>'end','') !~ '^[0-9]{1,4}
-    if cardinality(p_allowed_student_ids) = 0 then
-      raise exception 'Vui lòng chọn ít nhất một học viên hoặc mở đăng ký cho tất cả học viên phù hợp.';
-    end if;
-    if exists (select 1 from unnest(p_allowed_student_ids) as selected(id) where not exists (select 1 from public.students s where s.id = selected.id and s.deleted_at is null and not private.app_is_motorcycle_license(s.license_class) and nullif(btrim(s.license_class),'') is not null)) then
-      raise exception 'Danh sách có học viên không phù hợp hoặc không còn hồ sơ.';
-    end if;
-    select array_agg(distinct selected.id order by selected.id) into v_ids from unnest(p_allowed_student_ids) as selected(id);
-  end if;
-
-  -- Serialize edits with the existing registration/approval row lock.
-  if nullif(btrim(coalesce(p_slot_id,'')), '') is not null then
-    perform 1 from public.training_slots where id = btrim(p_slot_id)::uuid for update;
-  end if;
-  v_id := public.app_admin_save_training_slot(p_token,p_slot_id,p_session_type,p_starts_at,
-    p_duration_minutes,p_location,p_instructor_name,p_vehicle_plate,p_capacity,p_note,p_status)::uuid;
-  if v_ids is not null and exists (
-    select 1 from public.student_training_requests r
-    where r.slot_id = v_id and r.status = 'pending' and not (r.student_id = any(v_ids))
-  ) then
-    raise exception 'Có học viên đang chờ duyệt bị bỏ khỏi danh sách. Vui lòng xử lý yêu cầu trước khi bỏ quyền đăng ký.';
-  end if;
-  update public.training_slots set allowed_student_ids = v_ids where id = v_id;
-  -- Send only after final audience is saved, never while a newly inserted slot is unrestricted.
-  perform private.app_send_training_slot_invites(v_id);
-  return v_id::text;
-end;
-$function$
-
+      or coalesce(v_range->>'start','') !~ '^[0-9]{1,4}$'
+      or coalesce(v_range->>'end','') !~ '^[0-9]{1,4}$'
       or jsonb_typeof(v_range->'reason') is distinct from 'string'
       or length(btrim(v_range->>'reason')) not between 1 and 120 then
       raise exception 'Khoảng tạm ngưng không hợp lệ.';
@@ -678,7 +666,16 @@ $function$
 
   -- Serialize edits with the existing registration/approval row lock.
   if nullif(btrim(coalesce(p_slot_id,'')), '') is not null then
-    perform 1 from public.training_slots where id = btrim(p_slot_id)::uuid for update;
+    select * into v_old from public.training_slots where id = btrim(p_slot_id)::uuid for update;
+    if not found then raise exception 'Không tìm thấy ca học.'; end if;
+    if not v_old.split_enabled and jsonb_array_length(v_ranges)>0 then
+      raise exception 'Ca cũ không chia khung giờ. Vui lòng tạo ca mới để sử dụng khoảng tạm ngưng.';
+    end if;
+    -- Clear only inside the locked transaction, and restore the validated
+    -- ranges below. Any validation error rolls back the complete edit.
+    if jsonb_array_length(v_old.paused_ranges)>0 then
+      update public.training_slots set paused_ranges='[]'::jsonb where id=v_old.id;
+    end if;
   end if;
   v_id := public.app_admin_save_training_slot(p_token,p_slot_id,p_session_type,p_starts_at,
     p_duration_minutes,p_location,p_instructor_name,p_vehicle_plate,p_capacity,p_note,p_status)::uuid;
@@ -688,7 +685,18 @@ $function$
   ) then
     raise exception 'Có học viên đang chờ duyệt bị bỏ khỏi danh sách. Vui lòng xử lý yêu cầu trước khi bỏ quyền đăng ký.';
   end if;
-  update public.training_slots set allowed_student_ids = v_ids where id = v_id;
+  update public.training_slots set allowed_student_ids = v_ids, paused_ranges=v_ranges where id = v_id;
+  if exists (
+    select 1 from public.student_training_requests r
+    where r.slot_id=v_id and r.status='pending'
+      and private.app_training_slot_pause_reason(v_id,r.slot_segment_index) is not null
+  ) or exists (
+    select 1 from public.student_training_sessions s
+    where s.slot_id=v_id
+      and private.app_training_slot_pause_reason(v_id,s.slot_segment_index) is not null
+  ) then
+    raise exception 'Khoảng tạm ngưng trùng khung đã có học viên đăng ký hoặc được duyệt. Vui lòng xử lý lịch của học viên trước.';
+  end if;
   -- Send only after final audience is saved, never while a newly inserted slot is unrestricted.
   perform private.app_send_training_slot_invites(v_id);
   return v_id::text;
